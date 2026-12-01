@@ -1,0 +1,1248 @@
+From 11bb19a30af419b41759715a08f7c3d29bf33a17 Mon Sep 17 00:00:00 2001
+From: Mariam Abdelaal <mariammWael@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 15:11:46 +0200
+Subject: [PATCH] Add COCO bonus data, campus test-set tools, dataset README
+ and report data section
+
+- src/dataset.py: COCO5Dataset (COCO images of our 5 classes as extra training data,
+  same output and preprocessing as VOC train); docstring corrected: the 07/12
+  duplicate and test-image checks found nothing on the real data
+- scripts/make_coco5_subset.py: download only the COCO images we need, size-checked
+- configs/centernet_voc5_coco.yaml: run A + COCO (val/test stay on VOC)
+- scripts/extract_frames.py: sharp, spread-out frames from campus videos into a
+  VOC-format VOC2026 folder, scored with evaluate.py --test-set 2026 test
+- scripts/check_campus_labels.py: label checks, counts and preview figure
+- scripts/make_dataset_zip.py: dataset zip, refuses while labels have errors
+- docs/campus_dataset.md (zip README + labelling rules), docs/data.md sections 7-8,
+  docs/report/data_section.md (draft), task list notes
+- tests: fake COCO folder and generated videos; 76 passed
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SXNA7QnWy645ouF3iDSEtE
+---
+ README.md                        |   9 +-
+ configs/centernet_voc5_coco.yaml |   8 ++
+ docs/campus_dataset.md           |  66 +++++++++++++
+ docs/data.md                     |  46 ++++++++-
+ docs/report/data_section.md      |  53 ++++++++++
+ docs/tasks.md                    |   7 ++
+ scripts/check_campus_labels.py   | 160 +++++++++++++++++++++++++++++++
+ scripts/extract_frames.py        | 134 ++++++++++++++++++++++++++
+ scripts/make_coco5_subset.py     | 151 +++++++++++++++++++++++++++++
+ scripts/make_dataset_zip.py      |  60 ++++++++++++
+ src/dataset.py                   | 107 ++++++++++++++++++++-
+ tests/fake_voc.py                |  41 ++++++++
+ tests/test_campus_tools.py       | 118 +++++++++++++++++++++++
+ tests/test_coco5.py              |  94 ++++++++++++++++++
+ 14 files changed, 1042 insertions(+), 12 deletions(-)
+ create mode 100644 configs/centernet_voc5_coco.yaml
+ create mode 100644 docs/campus_dataset.md
+ create mode 100644 docs/report/data_section.md
+ create mode 100644 scripts/check_campus_labels.py
+ create mode 100644 scripts/extract_frames.py
+ create mode 100644 scripts/make_coco5_subset.py
+ create mode 100644 scripts/make_dataset_zip.py
+ create mode 100644 tests/test_campus_tools.py
+ create mode 100644 tests/test_coco5.py
+
+diff --git a/README.md b/README.md
+index e11403f..1d0a225 100644
+--- a/README.md
++++ b/README.md
+@@ -10,7 +10,8 @@ from random initialisation on PASCAL VOC. It does not use pretrained weights or
+ - [Project plan](docs/project_plan.md): goal, pipeline, data, evaluation, who does what
+ - [Tasks and checkpoint checklist](docs/tasks.md)
+ - [Training guide](docs/training.md): how the model works, how to train, how to load weights
+-- [Data](docs/data.md): download, folder layout, loader rules, augmentation, class counts
++- [Data](docs/data.md): download, folder layout, loader rules, augmentation, class counts, COCO bonus
++- [Campus test set](docs/campus_dataset.md): our own videos, labelling rules, dataset zip
+ 
+ ## Pipeline
+ 
+@@ -28,7 +29,8 @@ Comparison baseline: the same backbone and neck with a **grid head** (24×24 cel
+ 
+ ```
+ configs/    centernet_voc5.yaml (run A), centernet_voc5_noaug.yaml (B), grid_voc5.yaml (C), smoke_synthetic.yaml
+-src/        dataset.py       VOC loader + augmentation                         (Mariam)
++            centernet_voc5_coco.yaml (bonus: A + COCO images of our classes)
++src/        dataset.py       VOC + COCO loaders, augmentation, preprocess      (Mariam)
+             model.py         backbone, neck, CenterNet + grid detectors        (Abdallah)
+             targets.py       boxes -> heatmap / grid training targets          (Abdallah)
+             losses.py        focal loss, L1, grid loss                         (Abdallah)
+@@ -38,7 +40,8 @@ src/        dataset.py       VOC loader + augmentation                         (
+             evaluate.py      mAP (all-point + VOC07), P/R/F1, confusion matrix (Youssef)
+ scripts/    train.py, overfit_check.py, model_summary.py, plot_runs.py         (Abdallah)
+             predict.py (image / video / webcam, --show), evaluate.py (test-set metrics)  (Youssef)
+-            show_samples.py, dataset_stats.py                                  (Mariam)
++            show_samples.py, dataset_stats.py, make_coco5_subset.py,           (Mariam)
++            extract_frames.py, check_campus_labels.py, make_dataset_zip.py     (Mariam)
+ notebooks/  checkpoint_demo.ipynb (25 Nov demo, saved with outputs); train_kaggle.ipynb (optional: train on a free Kaggle GPU)
+ tests/      pytest suite (runs on every push via GitHub Actions)
+ docs/       plan, tasks, training guide, figures
+diff --git a/configs/centernet_voc5_coco.yaml b/configs/centernet_voc5_coco.yaml
+new file mode 100644
+index 0000000..861f8a6
+--- /dev/null
++++ b/configs/centernet_voc5_coco.yaml
+@@ -0,0 +1,8 @@
++# Bonus run: run A plus COCO images of our 5 classes as extra training data.
++# Build the subset first: python scripts/make_coco5_subset.py --annotations <instances_train2017.json> --out data/coco5
++# Validation and test stay on VOC (07+12 val split, VOC 2007 test), so the numbers compare directly with run A.
++base: centernet_voc5.yaml
++data:
++  extra_train:
++    - class: COCO5Dataset
++      kwargs: {root: data/coco5, split: train2017}
+diff --git a/docs/campus_dataset.md b/docs/campus_dataset.md
+new file mode 100644
+index 0000000..435db52
+--- /dev/null
++++ b/docs/campus_dataset.md
+@@ -0,0 +1,66 @@
++# Campus test set (owner: Mariam Abdelaal)
++
++Our own test images: frames from phone videos filmed on and around campus, labelled by hand with the 5 classes. They test the model on new input (different camera, place, light and street scene from PASCAL VOC). **They are never used for training.**
++
++Fields marked _[fill in]_ are filled after filming.
++
++## 1. Contents
++
++| | |
++|---|---|
++| Videos | _[fill in: number]_ videos, _[fill in: total length]_, filmed _[fill in: dates]_ with _[fill in: phone model]_ |
++| Places | _[fill in: e.g. AUC main gate, the road to the gate, campus parking, the bus stop]_ |
++| Frames | _[fill in]_ frames picked by `scripts/extract_frames.py` (see 3), longer side 1280 px |
++| Labels | Pascal VOC XML, one file per frame; counts in `label_counts.md` |
++| Classes | person, car, bicycle, motorbike, bus (same names and meaning as in the model) |
++
++`label_counts.md` (written by `scripts/check_campus_labels.py`) has the number of frames and objects per class.
++
++## 2. Folder layout
++
++```
++campus_dataset/
++  README.md                  this file
++  label_counts.md            frames and objects per class
++  frames_manifest.csv        frame id -> source video, frame number, time (s), sharpness
++  VOC2026/
++    JPEGImages/campus1_000123.jpg      frame 123 of video 1
++    Annotations/campus1_000123.xml     its labels (Pascal VOC XML)
++    ImageSets/Main/test.txt            all frame ids
++```
++
++`VOC2026` is a made-up "year", so the folder sits next to `VOC2007/` and `VOC2012/` in `data/VOCdevkit/` and the project code reads it like any VOC test set.
++
++## 3. How it was made
++
++1. **Filming.** Phone held steady at walking pace, landscape, daylight and _[fill in: other conditions, e.g. dusk]_. Scenes chosen to contain all 5 classes, including the rarer bicycle, motorbike and bus.
++2. **Frame selection** (`scripts/extract_frames.py videos/*.mp4 --total 150`). Each video gets an equal share of frames, spread evenly over its length so frames are seconds apart rather than near-copies. Around each position the sharpest of a few neighbouring frames (variance of the Laplacian) is kept, to avoid motion blur.
++3. **Labelling** in _[fill in: CVAT / makesense.ai]_, exported as Pascal VOC XML into `Annotations/`, following the rules in section 4.
++4. **Checking** (`scripts/check_campus_labels.py`). Every frame has an XML, class names are exactly ours, the size in each XML matches its image, and every box lies inside the image. The preview figure (`docs/figures/campus_labels_preview.png`) was inspected by eye.
++5. **Packaging** (`scripts/make_dataset_zip.py`). This refuses to build while the check reports errors.
++
++## 4. Labelling rules
++
++These follow the PASCAL VOC guidelines, so our scores are comparable with the VOC test set.
++
++- **Label every visible person, car, bicycle, motorbike and bus**, including parked vehicles and people in the background.
++- **Tight boxes** around the visible part of the object. If an object is cut off by the frame edge, box the part inside the frame.
++- **Occluded objects:** box the visible part if you can still tell what it is.
++- **Difficult:** tick "difficult" when the object is very small (roughly under 20 px tall in the 1280-px frame), mostly hidden, or you are not sure of its class. mAP ignores difficult objects: the model is neither rewarded nor punished for them.
++- **Rider on a bicycle or motorbike:** two boxes, one for the person and one for the vehicle.
++- **Not labelled:** people or vehicles on posters, screens or reflections, and toy or model vehicles.
++- **Local vehicles.** Decide once and write the decision here: scooters → motorbike; microbuses → _[fill in: bus or car, as agreed]_; tuk-tuks and trucks are not our classes and are not labelled (a detection on them counts as a false positive, as it would in VOC).
++- **Exact names:** `person`, `car`, `bicycle`, `motorbike`, `bus`, lower case. The checker flags anything else (for example `motorcycle`).
++
++## 5. Using it
++
++```bash
++unzip campus_dataset.zip && cp -r campus_dataset/VOC2026 data/VOCdevkit/
++python scripts/evaluate.py runs/A_centernet --test-set 2026 test --out docs/results/campus
++```
++
++The score threshold is still chosen on the VOC validation split, never on these frames.
++
++## 6. Privacy
++
++The frames show people on and around campus, with faces visible. The dataset is for this course only: submit it to the instructors and do not publish it.
+diff --git a/docs/data.md b/docs/data.md
+index 7b68396..d98132d 100644
+--- a/docs/data.md
++++ b/docs/data.md
+@@ -35,8 +35,8 @@ We train on the laptop, where VOC is in `data/VOCdevkit`. Only if someone trains
+ |---|---|---|
+ | Classes | keep person, car, bicycle, motorbike, bus (ids 0-4 in that order); every other object is ignored | the 5 classes in our plan |
+ | Images | train uses an image only if it has at least one of the 5 classes; val and test keep every image | images with only other classes teach little in training, but evaluation must count false positives on them |
+-| Duplicates | VOC 2012 re-uses some VOC 2007 images under the same number (`2007_000032`). Each image is used once | otherwise one photo can land in both train and val |
+-| Test images | any image in the VOC 2007 test list is removed from train/val | the test set stays unseen |
++| Duplicates | safety check: every image gets an id `<year>_<number>`, and an id seen twice is used once. On the real data it found none: all 16,551 trainval images of VOC 2007 + 2012 are distinct | one photo must never land in both train and val |
++| Test images | any image in the VOC 2007 test list is removed from train/val (on the real data: none were found) | the test set stays unseen |
+ | Train / val | images sorted by id, shuffled with `seed`, 10% to val. Fixed by the seed; train and val never share an image | repeatable model selection |
+ | Difficult objects | dropped from train (and images left with no objects are skipped); kept in val/test and flagged, so mAP can ignore them | the VOC rule for training and scoring |
+ | Coordinates | VOC boxes are 1-based and inclusive; converted to continuous `xyxy` (`xmin - 1, ymin - 1, xmax, ymax`) | correct box sizes |
+@@ -72,9 +72,45 @@ Both scripts also take `--fake`, which runs them on a small generated VOC-format
+ 
+ ## 6. Tests
+ 
+-- `tests/test_dataset_fake_voc.py` runs on every push. It builds a tiny VOC-format folder (`tests/fake_voc.py`) with the same edge cases as the real data (07/12 duplicates, a 2007 test image inside 2012, difficult-only images, images with only other classes) and checks the interface, the split, the filtering, and that boxes still sit on their objects after resize and augmentation.
++- `tests/test_dataset_fake_voc.py` runs on every push. It builds a tiny VOC-format folder (`tests/fake_voc.py`) with edge cases the real data could have (07/12 duplicates, a 2007 test image inside 2012, difficult-only images, images with only other classes) and checks the interface, the split, the filtering, and that boxes still sit on their objects after resize and augmentation.
++- `tests/test_coco5.py`: the COCO subset script (with local `file://` "downloads"), `COCO5Dataset`, and VOC + COCO concatenated by `train.py`.
++- `tests/test_campus_tools.py`: frame extraction from generated videos, the label checker (missing labels, wrong class names, rotated sizes, boxes outside the image), the zip, and loading the frames as a VOC test split.
+ - `tests/test_dataset_contract.py` runs the same interface checks on the real VOC once it is in `data/VOCdevkit`.
+ 
+-## 7. Our own videos (after the checkpoint)
++## 7. Our own campus videos (test only)
+ 
+-3-5 phone videos filmed on and around campus; about 150 frames labelled by hand in VOC format for testing only, never for training. Folder layout and labelling instructions will be added here with the dataset zip.
++Full description, labelling rules and privacy note: [`docs/campus_dataset.md`](campus_dataset.md), which also goes into the dataset zip as its README.
++
++```bash
++python scripts/extract_frames.py videos/*.mp4 --total 150      # sharp, spread-out frames -> data/VOCdevkit/VOC2026
++# label the frames (Pascal VOC XML into data/VOCdevkit/VOC2026/Annotations/)
++python scripts/check_campus_labels.py                          # must report 0 errors; writes label_counts.md + preview figure
++python scripts/evaluate.py runs/A_centernet --test-set 2026 test --out docs/results/campus
++python scripts/make_dataset_zip.py                             # dist/campus_dataset.zip (frames, labels, README)
++```
++
++The frames live in a VOC-format folder named `VOC2026` next to `VOC2007/` and `VOC2012/`, so `VOC5Dataset` and `scripts/evaluate.py` read them with no new code. No config lists 2026 in `data.train_sets`, so they are never trained on. The score threshold is still chosen on the VOC validation split.
++
++## 8. Bonus: COCO images of our 5 classes (extra training data)
++
++Training from scratch is limited by data, and VOC has few bicycles, motorbikes and buses. COCO has many more.
++
++```bash
++# 1. download annotations_trainval2017.zip (241 MB) from cocodataset.org and unzip it into data/coco/
++# 2. download only the images we need (the full train2017 archive is 18 GB):
++python scripts/make_coco5_subset.py --annotations data/coco/annotations/instances_train2017.json \
++    --out data/coco5 --max-images 15000 --drop-person-only
++python scripts/make_coco5_subset.py --annotations ... --dry-run     # see the counts first
++# 3. train run A with COCO added (val and test stay on VOC):
++python scripts/train.py --config configs/centernet_voc5_coco.yaml --out runs/A_coco
++```
++
++| Step | Rule |
++|---|---|
++| Classes | COCO person, car, bicycle, bus, and motorcycle (renamed motorbike); everything else ignored |
++| Images | only images with at least one of our classes; `--max-images` keeps a seeded random subset |
++| Person-only images | `--drop-person-only` skips them, to give the rare classes a larger share (person is about 68% of VOC objects) |
++| Crowd boxes | COCO `iscrowd` regions (one box around a group) are dropped, like VOC difficult objects |
++| Bad files | every downloaded image is checked against its annotated size; failures are left out of the annotation file |
++
++`COCO5Dataset` returns exactly what VOC train returns and uses the same letterbox and augmentation, so `train.py` concatenates the two through `data.extra_train`. `data/coco5/subset_counts.md` has the per-class counts for the report. Comparing `A_coco` with run A on VOC 2007 test shows what the extra data adds.
+diff --git a/docs/report/data_section.md b/docs/report/data_section.md
+new file mode 100644
+index 0000000..6ff1f2e
+--- /dev/null
++++ b/docs/report/data_section.md
+@@ -0,0 +1,53 @@
++Name: Mariam Abdelaal   ID: 900231510
++
++# Data (Mariam Abdelaal)
++
++_Draft for the report (about 1.25 pages). Numbers in **bold brackets [like this]** are filled in once runs B and A_coco and the campus labels exist. All other numbers come from `docs/figures/class_counts.md` and `docs/results/checkpoint_voc07/`._
++
++## Datasets
++
++We train and validate on **PASCAL VOC 2007 + 2012 trainval** and test on **VOC 2007 test**, keeping only our five classes: person, car, bicycle, motorbike and bus. VOC is a standard detection benchmark with hand-drawn boxes, so our test numbers can be compared with published ones. The VOC 2007 test set (4,952 images) is used once per model, for the final numbers only.
++
++| Class | train images | train objects | val objects | test objects |
++|---|---:|---:|---:|---:|
++| person | 5,480 | 11,900 | 1,605 | 5,227 |
++| car | 1,702 | 2,963 | 367 | 1,541 |
++| bicycle | 715 | 955 | 121 | 389 |
++| motorbike | 679 | 916 | 150 | 369 |
++| bus | 552 | 748 | 83 | 254 |
++| **all** | **7,320** | **17,482** | **2,326** | **7,780** |
++
++_Table 1. Objects per class in the 5-class subset (`scripts/dataset_stats.py`). Train excludes difficult objects; val and test include them (347 and 1,176 difficult)._
++
++We also built a **campus test set**: **[n]** frames from **[n]** phone videos filmed on and around campus, labelled by hand with the same classes (**[n]** objects; `docs/campus_dataset.md`). It tests the model on a new camera, place and street scene. It is never used for training or for choosing a threshold.
++
++## Preparation
++
++- **Filtering.** Objects of other VOC classes are ignored. Training uses an image only if it contains at least one of our classes: 7,339 trainval images have none, and 237 more have only "difficult" objects. Validation and test keep every image, because a false detection on an image without our classes must still count against precision.
++- **Split.** The 16,551 trainval images are shuffled with a fixed seed and split 90/10 into train and validation, with no image in both. Validation picks the best epoch and the score threshold. As a safety check, the loader drops an image id seen twice and removes any VOC 2007 test image from train/val; on the real data neither check found anything.
++- **Difficult objects** (marked by the VOC annotators as very small, heavily occluded or ambiguous) are removed from training and ignored by mAP, following the VOC protocol.
++- **Resize.** Images are letterboxed to 384×384: the longer side is scaled to 384 and the rest is padded, so objects keep their shape. The padding uses the mean colour, which is exactly 0 after normalisation. Prediction calls the same `preprocess()` function and maps boxes back with its inverse, so training and testing see identical input.
++
++## Augmentation
++
++Training from random weights on about 7,300 images over-fits quickly, so each training image is changed at random every time it is read. Boxes are transformed together with the image.
++
++| Augmentation | Setting | Effect on boxes |
++|---|---|---|
++| Random crop | p = 0.5; 30–100% of each side, aspect 0.5–2 | kept if the object's centre is inside, then clipped |
++| Horizontal flip | p = 0.5 | x mirrored |
++| Colour (HSV) | hue ±10°, saturation and brightness ×0.6–1.4 | none |
++
++Run B is run A without augmentation, trained for the same number of epochs. Augmentation changes test mAP from **[B]** to **[A]**. _[One sentence on what this says, e.g. whether B's validation loss rises after epoch [n] while A's keeps falling (`plot_runs.py` figure).]_
++
++Unit tests check that boxes stay on their objects. They build a small VOC-format folder in which every object is a coloured block, and confirm after resizing and augmentation that each returned box still covers its block. The tests caught deliberately introduced errors in the flip, crop and padding offsets.
++
++## Class imbalance
++
++Person makes up 68% of training objects; bus has 16 times fewer (748). At the checkpoint (VOC 2007 only, 40 epochs) the rarest classes had the lowest AP: bus 0.10 and bicycle 0.20, against 0.38 for person and 0.39 for car. Data is not the only factor. Car has 4 times fewer objects than person but the same AP, so how distinctive a class looks also matters. For the bonus we added **[n]** COCO images containing our classes, leaving out person-only images to raise the share of the rare classes (`scripts/make_coco5_subset.py`). This changed test mAP from **[A]** to **[A_coco]** and bus AP from **[x]** to **[y]**.
++
++## Campus test set
++
++Frames were picked automatically: equal numbers per video, spread evenly in time, choosing the sharpest of nearby frames to avoid motion blur. We labelled them by the VOC rules: tight boxes, riders as both person and vehicle, small or mostly hidden objects marked difficult, and **[microbuses as bus / car]**. A script checks that every frame is labelled, that class names are exactly ours, and that boxes and image sizes match. On these frames the model reaches mAP **[n]** against **[A]** on VOC 2007 test. _[One sentence on why it drops or holds, e.g. Cairo vehicle types, camera height, light.]_
++
++_AI use: parts of the data code, tests and this section were drafted with an AI assistant (Claude) and checked by me against the code and the results._
+diff --git a/docs/tasks.md b/docs/tasks.md
+index c405727..8f091fc 100644
+--- a/docs/tasks.md
++++ b/docs/tasks.md
+@@ -33,11 +33,18 @@ What we show: the data loads correctly, the model builds, training runs, and the
+ 
+ - [ ] Runs A, B, C trained; `scripts/plot_runs.py` figure + table (Abdallah)
+ - [ ] Bonus: COCO 5-class subset (Mariam) + longer run A (Abdallah)
++  - [x] Code (Mariam): `COCO5Dataset`, `scripts/make_coco5_subset.py`, `configs/centernet_voc5_coco.yaml`, tests
++  - [ ] Build the subset on the laptop (`docs/data.md` section 8), then train `A_coco` (Abdallah)
+ - [ ] Film 3–5 campus videos; label ~150 frames, never used for training (Mariam)
++  - [x] Tools (Mariam): `extract_frames.py` → `VOC2026` folder, labelling rules in `docs/campus_dataset.md`, `check_campus_labels.py`
++  - [ ] Film, extract frames, label, check (0 errors)
+ - [x] predict.py on video / webcam with box overlay + FPS, `--show` window (done in review; Youssef owns it)
+ - [x] `scripts/evaluate.py`: VOC 2007 test mAP (all-point + 11-point), per-class AP, P/R/F1 + error rate at the val best-F1 threshold, P–R curve, confusion matrix, FPS (done in review; Youssef owns it)
+ - [ ] Run `evaluate.py` on our own labelled video frames once they exist (Youssef)
+ - [ ] At least 3 failure cases with explanations (all)
+ - [ ] Report, max 8 pages, with each member writing their own section; AI-tool use stated (all)
++  - [x] Data section draft (Mariam): `docs/report/data_section.md`; campus and COCO numbers to fill in
+ - [ ] Dataset zip + README (Mariam); 3-minute demo video on new input (Youssef)
++  - [x] Zip builder `scripts/make_dataset_zip.py` and README `docs/campus_dataset.md` (Mariam)
++  - [ ] Fill in the _[fill in]_ fields of the README after filming, then build the zip
+ - [ ] Final notebook running end to end with labelled figures (all)
+diff --git a/scripts/check_campus_labels.py b/scripts/check_campus_labels.py
+new file mode 100644
+index 0000000..cda6987
+--- /dev/null
++++ b/scripts/check_campus_labels.py
+@@ -0,0 +1,160 @@
++"""Check our hand labels on the campus frames before scoring the model on them. Owner: Mariam Abdelaal
++
++    python scripts/check_campus_labels.py                          # data/VOCdevkit/VOC2026
++    python scripts/check_campus_labels.py --root data/VOCdevkit/VOC2026 --preview 12
++
++Errors (exit code 1; fix them, because evaluation would score the model against wrong labels):
++  * a frame in ImageSets/Main/test.txt with no XML in Annotations/
++  * a class name that is not one of ours (a typo such as "motorcycle" or "cars" would make the
++    loader silently ignore that object, and every detection of it would count as a false positive)
++  * the size in the XML differs from the image (wrong file, or the tool saw it rotated)
++  * a box with no area or outside the image
++Warnings: frames with no objects (fine for background frames, but check they are meant to be empty).
++
++Writes <root>/label_counts.md (frames and objects per class, for the README and report) and
++docs/figures/campus_labels_preview.png (random frames with their labels drawn, to eyeball).
++"""
++from __future__ import annotations
++
++import argparse
++import sys
++import xml.etree.ElementTree as ET
++from collections import Counter
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++
++import cv2  # noqa: E402
++import numpy as np  # noqa: E402
++
++from src.dataset import CLASSES  # noqa: E402
++
++TYPOS = {"motorcycle": "motorbike", "motorbikes": "motorbike", "bike": "bicycle", "cycle": "bicycle",
++         "people": "person", "pedestrian": "person", "man": "person", "woman": "person", "cars": "car",
++         "vehicle": "car", "buses": "bus", "minibus": "bus", "microbus": "bus"}
++
++
++def check(root: Path):
++    """Returns (errors, warnings, per-frame objects {id: [(name, box, difficult)]}, Counter)."""
++    errors, warnings, frames = [], [], {}
++    ids_path = root / "ImageSets" / "Main" / "test.txt"
++    if not ids_path.exists():
++        return [f"{ids_path} missing (run scripts/extract_frames.py first)"], [], {}, Counter()
++    for fid in ids_path.read_text().split():
++        xml_path, img_path = root / "Annotations" / f"{fid}.xml", root / "JPEGImages" / f"{fid}.jpg"
++        if not img_path.exists():
++            errors.append(f"{fid}: image {img_path.name} missing")
++            continue
++        if not xml_path.exists():
++            errors.append(f"{fid}: not labelled yet (no {xml_path.name})")
++            continue
++        try:
++            ann = ET.parse(xml_path).getroot()
++        except ET.ParseError as e:
++            errors.append(f"{fid}: broken XML ({e})")
++            continue
++        img = cv2.imread(str(img_path), cv2.IMREAD_COLOR)
++        h, w = img.shape[:2]
++        try:
++            aw, ah = int(ann.findtext("size/width")), int(ann.findtext("size/height"))
++            if (aw, ah) != (w, h):
++                errors.append(f"{fid}: XML size {aw}x{ah} but image is {w}x{h}")
++        except (TypeError, ValueError):
++            errors.append(f"{fid}: XML has no <size> (the loader needs width and height)")
++        objs = []
++        for obj in ann.iter("object"):
++            name = obj.findtext("name", "").strip().lower()
++            if name not in CLASSES:
++                hint = f" (did you mean '{TYPOS[name]}'?)" if name in TYPOS else ""
++                errors.append(f"{fid}: class '{name}' is not one of {CLASSES}{hint}")
++                continue
++            try:
++                box = [float(obj.findtext(f"bndbox/{k}")) for k in ("xmin", "ymin", "xmax", "ymax")]
++            except (TypeError, ValueError):
++                errors.append(f"{fid}: '{name}' has no complete <bndbox>")
++                continue
++            x1, y1, x2, y2 = box
++            if x2 <= x1 or y2 <= y1:
++                errors.append(f"{fid}: '{name}' box {box} has no area")
++            elif x1 < 0 or y1 < 0 or x2 > w + 1 or y2 > h + 1:
++                errors.append(f"{fid}: '{name}' box {box} is outside the {w}x{h} image")
++            objs.append((name, box, obj.findtext("difficult", "0").strip() == "1"))
++        if not objs:
++            warnings.append(f"{fid}: no objects (background frame?)")
++        frames[fid] = objs
++    counts = Counter()
++    for objs in frames.values():
++        for name, _, diff in objs:
++            counts[(name, "objects")] += 1
++            counts[(name, "difficult")] += int(diff)
++        for name in {o[0] for o in objs}:
++            counts[(name, "frames")] += 1
++    return errors, warnings, frames, counts
++
++
++def counts_table(frames, counts) -> str:
++    lines = ["| Class | frames | objects | of which difficult |", "|---|---:|---:|---:|"]
++    for c in CLASSES:
++        lines.append(f"| {c} | {counts[(c, 'frames')]} | {counts[(c, 'objects')]} | {counts[(c, 'difficult')]} |")
++    total = sum(counts[(c, "objects")] for c in CLASSES)
++    empty = sum(1 for o in frames.values() if not o)
++    lines.append(f"| **all** | {len(frames)} ({empty} with no objects) | {total} | "
++                 f"{sum(counts[(c, 'difficult')] for c in CLASSES)} |")
++    return "\n".join(lines) + "\n"
++
++
++def preview(root: Path, frames: dict, out: Path, n: int, seed: int = 0):
++    import matplotlib
++    matplotlib.use("Agg")
++    import matplotlib.patches as patches
++    import matplotlib.pyplot as plt
++    colours = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4"]
++    ids = sorted(frames)
++    if not ids:
++        return
++    pick = [ids[i] for i in sorted(np.random.default_rng(seed).choice(len(ids), min(n, len(ids)), replace=False))]
++    cols = min(4, len(pick))
++    rows = int(np.ceil(len(pick) / cols))
++    fig, axes = plt.subplots(rows, cols, figsize=(4 * cols, 3.2 * rows), squeeze=False)
++    for ax in axes.flat:
++        ax.axis("off")
++    for ax, fid in zip(axes.flat, pick):
++        ax.imshow(cv2.imread(str(root / "JPEGImages" / f"{fid}.jpg"))[..., ::-1])
++        for name, (x1, y1, x2, y2), diff in frames[fid]:
++            c = colours[CLASSES.index(name)]
++            ax.add_patch(patches.Rectangle((x1, y1), x2 - x1, y2 - y1, fill=False, lw=1.5, edgecolor=c,
++                                           linestyle="--" if diff else "-"))
++            ax.text(x1, y1, name, fontsize=6, color="white", va="bottom", bbox=dict(facecolor=c, pad=1, lw=0))
++        ax.set_title(fid, fontsize=8)
++    fig.suptitle("Campus frames with our labels (dashed = difficult)", fontsize=10)
++    fig.tight_layout()
++    out.parent.mkdir(parents=True, exist_ok=True)
++    fig.savefig(out, dpi=130)
++
++
++def main(argv=None):
++    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    ap.add_argument("--root", type=Path, default=ROOT / "data/VOCdevkit/VOC2026")
++    ap.add_argument("--preview", type=int, default=8, help="frames in the preview figure (0 = none)")
++    ap.add_argument("--preview-out", type=Path, default=ROOT / "docs/figures/campus_labels_preview.png")
++    args = ap.parse_args(argv)
++
++    errors, warnings, frames, counts = check(args.root)
++    for w in warnings:
++        print("warning:", w)
++    for e in errors:
++        print("ERROR:", e)
++    table = counts_table(frames, counts)
++    print(table)
++    if frames:
++        (args.root / "label_counts.md").write_text(table)
++        if args.preview:
++            preview(args.root, frames, args.preview_out, args.preview)
++            print(f"saved {args.preview_out}")
++    print(f"{len(frames)} labelled frames, {len(errors)} errors, {len(warnings)} warnings")
++    return 1 if errors else 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/scripts/extract_frames.py b/scripts/extract_frames.py
+new file mode 100644
+index 0000000..95df207
+--- /dev/null
++++ b/scripts/extract_frames.py
+@@ -0,0 +1,134 @@
++"""Pick sharp, spread-out frames from our campus videos for hand labelling. Owner: Mariam Abdelaal
++
++    python scripts/extract_frames.py videos/*.mp4                       # ~150 frames in total
++    python scripts/extract_frames.py videos/*.mp4 --total 150 --out data/VOCdevkit/VOC2026
++
++The frames go into a VOC-format folder, so the existing code can score them as a test set:
++
++    data/VOCdevkit/VOC2026/
++        JPEGImages/campus1_000123.jpg     frame 123 of the first video
++        Annotations/                       filled in by hand (Pascal VOC XML; see docs/campus_dataset.md)
++        ImageSets/Main/test.txt            the frame ids
++        frames_manifest.csv                frame id -> video file, frame number, time, sharpness
++
++    python scripts/evaluate.py runs/A_centernet --test-set 2026 test --out docs/results/campus
++
++These frames are a test set only. No config lists 2026 in data.train_sets, so they are never
++trained on.
++
++How frames are chosen: each video gets an equal share of --total. The share is spread evenly over
++the video's length, so the frames are seconds apart and not near-copies. For each slot the
++sharpest of a few nearby frames is kept (variance of the Laplacian), which avoids motion blur.
++Frames are resized so the longer side is at most --max-side (labelling stays quick and the model
++sees 384 px anyway). OpenCV applies the phone's rotation flag when reading, so portrait videos
++come out upright; check the first frames before labelling.
++"""
++from __future__ import annotations
++
++import argparse
++import csv
++import sys
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++
++import cv2  # noqa: E402
++import numpy as np  # noqa: E402
++
++
++def sharpness(bgr: np.ndarray) -> float:
++    """Variance of the Laplacian on a 640-px greyscale copy: low means blurred."""
++    h, w = bgr.shape[:2]
++    s = 640 / max(h, w)
++    small = cv2.resize(bgr, (round(w * s), round(h * s))) if s < 1 else bgr
++    return float(cv2.Laplacian(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var())
++
++
++def read_frame(cap, index: int):
++    cap.set(cv2.CAP_PROP_POS_FRAMES, index)
++    ok, frame = cap.read()
++    return frame if ok else None
++
++
++def pick_frames(video: Path, count: int, radius: int = 6):
++    """Yields (frame index, frame, sharpness) for ``count`` evenly spread, locally sharpest frames.
++
++    Around each evenly spaced position, up to 5 frames within +-``radius`` are compared (kept well
++    inside the gap between positions, so neighbouring picks never come from the same moment)."""
++    cap = cv2.VideoCapture(str(video))
++    if not cap.isOpened():
++        raise SystemExit(f"cannot open {video}")
++    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
++    if n <= 0:
++        raise SystemExit(f"{video}: frame count unknown")
++    centres = np.linspace(0, n - 1, count + 2)[1:-1].round().astype(int)  # skip first/last frame
++    spacing = max(1, int(n / (count + 1)))
++    r = min(radius, spacing // 3)
++    step = max(1, r // 2)
++    for c in centres:
++        best = None
++        for idx in range(max(0, c - r), min(n, c + r + 1), step):
++            frame = read_frame(cap, idx)
++            if frame is None:
++                continue
++            s = sharpness(frame)
++            if best is None or s > best[2]:
++                best = (idx, frame, s)
++        if best is not None:
++            yield best
++    cap.release()
++
++
++def main(argv=None):
++    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    ap.add_argument("videos", nargs="+", type=Path)
++    ap.add_argument("--total", type=int, default=150, help="frames over all videos")
++    ap.add_argument("--out", type=Path, default=ROOT / "data/VOCdevkit/VOC2026")
++    ap.add_argument("--max-side", type=int, default=1280)
++    ap.add_argument("--min-sharpness", type=float, default=30.0,
++                    help="frames below this after the local search are skipped and reported")
++    args = ap.parse_args(argv)
++
++    videos = sorted(args.videos)
++    per_video = int(np.ceil(args.total / len(videos)))
++    for sub in ("JPEGImages", "Annotations", "ImageSets/Main"):
++        (args.out / sub).mkdir(parents=True, exist_ok=True)
++    rows, skipped = [], 0
++    for k, video in enumerate(videos, 1):
++        fps = cv2.VideoCapture(str(video)).get(cv2.CAP_PROP_FPS) or 30.0
++        for idx, frame, s in pick_frames(video, per_video):
++            if s < args.min_sharpness:
++                skipped += 1
++                continue
++            h, w = frame.shape[:2]
++            scale = min(1.0, args.max_side / max(h, w))
++            if scale < 1:
++                frame = cv2.resize(frame, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA)
++            frame_id = f"campus{k}_{idx:06d}"
++            cv2.imwrite(str(args.out / "JPEGImages" / f"{frame_id}.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
++            rows.append({"frame_id": frame_id, "video": video.name, "frame": idx,
++                         "time_s": round(idx / fps, 2), "sharpness": round(s, 1),
++                         "width": frame.shape[1], "height": frame.shape[0]})
++        print(f"{video.name}: {sum(r['video'] == video.name for r in rows)} frames as campus{k}_*")
++
++    ids_path = args.out / "ImageSets" / "Main" / "test.txt"
++    old = set(ids_path.read_text().split()) if ids_path.exists() else set()
++    ids_path.write_text("\n".join(sorted(old | {r["frame_id"] for r in rows})) + "\n")
++    manifest = args.out / "frames_manifest.csv"
++    previous = []
++    if manifest.exists():
++        new_ids = {r["frame_id"] for r in rows}
++        with open(manifest) as f:
++            previous = [r for r in csv.DictReader(f) if r["frame_id"] not in new_ids]
++    with open(manifest, "w", newline="") as f:
++        w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["frame_id"])
++        w.writeheader()
++        w.writerows(previous + rows)
++    print(f"{len(rows)} frames written to {args.out / 'JPEGImages'}"
++          + (f"; {skipped} skipped as blurred" if skipped else ""))
++    print("Next: label them (Pascal VOC XML into Annotations/), then run scripts/check_campus_labels.py")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/scripts/make_coco5_subset.py b/scripts/make_coco5_subset.py
+new file mode 100644
+index 0000000..41359de
+--- /dev/null
++++ b/scripts/make_coco5_subset.py
+@@ -0,0 +1,151 @@
++"""Build a COCO subset with only our 5 classes, downloading just the images it needs. Owner: Mariam Abdelaal
++
++The full COCO train2017 image archive is 18 GB. This script reads the annotation file
++(annotations_trainval2017.zip, 241 MB, from cocodataset.org) and downloads only the images that
++contain person, car, bicycle, motorcycle or bus, up to --max-images:
++
++    python scripts/make_coco5_subset.py --annotations data/coco/annotations/instances_train2017.json \
++        --out data/coco5 --max-images 15000 --drop-person-only
++    python scripts/make_coco5_subset.py --annotations ... --dry-run        # counts only, no download
++
++Writes:
++    <out>/annotations/instances_<split>.json   only the chosen images and our 5 categories
++    <out>/<split>/<file_name>                   the images (re-running skips files already there)
++    <out>/subset_counts.md                      images and objects per class, for the report
++
++Then train with configs/centernet_voc5_coco.yaml (data.extra_train points at <out>).
++
++Every downloaded image is opened once to check that its size matches the annotation; an image that
++fails to download or does not match is left out of the written annotation file, so training never
++hits a bad file.
++"""
++from __future__ import annotations
++
++import argparse
++import json
++import sys
++import urllib.request
++from collections import Counter
++from concurrent.futures import ThreadPoolExecutor, as_completed
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++
++import cv2  # noqa: E402
++import numpy as np  # noqa: E402
++
++from src.dataset import CLASSES, COCO_TO_OURS  # noqa: E402
++
++
++def choose_images(data: dict, max_images: int | None, drop_person_only: bool, seed: int):
++    """Returns (chosen image entries, kept annotations, Counter of what was skipped)."""
++    ours = {c["id"] for c in data["categories"] if c["name"] in COCO_TO_OURS}
++    person = next(c["id"] for c in data["categories"] if c["name"] == "person")
++    anns: dict[int, list] = {}
++    for a in data["annotations"]:
++        if a["category_id"] in ours:
++            anns.setdefault(a["image_id"], []).append(a)
++    skipped = Counter()
++    candidates = []
++    for im in sorted(data["images"], key=lambda im: im["id"]):
++        objs = [a for a in anns.get(im["id"], []) if not a.get("iscrowd", 0)]
++        if not objs:
++            skipped["no_5_class_objects"] += 1
++            continue
++        if drop_person_only and all(a["category_id"] == person for a in objs):
++            skipped["person_only"] += 1
++            continue
++        candidates.append(im)
++    if max_images is not None and max_images < len(candidates):
++        pick = np.sort(np.random.default_rng(seed).choice(len(candidates), max_images, replace=False))
++        skipped["not_sampled"] = len(candidates) - max_images
++        candidates = [candidates[i] for i in pick]
++    keep = {im["id"] for im in candidates}
++    return candidates, [a for i in sorted(keep) for a in anns[i]], skipped
++
++
++def fetch(im: dict, dest: Path, timeout: float = 30.0) -> tuple[int, str | None]:
++    """Downloads one image if missing and checks its size. Returns (image id, error or None)."""
++    path = dest / im["file_name"]
++    try:
++        if not path.exists() or path.stat().st_size == 0:
++            tmp = path.with_suffix(path.suffix + ".part")
++            with urllib.request.urlopen(im["coco_url"], timeout=timeout) as r, open(tmp, "wb") as f:
++                f.write(r.read())
++            tmp.replace(path)
++        img = cv2.imread(str(path), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
++        if img is None:
++            return im["id"], "unreadable"
++        if (img.shape[1], img.shape[0]) != (im["width"], im["height"]):
++            return im["id"], f"size {img.shape[1]}x{img.shape[0]} != annotation {im['width']}x{im['height']}"
++        return im["id"], None
++    except Exception as e:  # network errors: report and leave the image out
++        return im["id"], f"{type(e).__name__}: {e}"
++
++
++def counts_table(images: list, anns: list, categories: list) -> str:
++    name = {c["id"]: COCO_TO_OURS[c["name"]] for c in categories if c["name"] in COCO_TO_OURS}
++    objects, per_image = Counter(), {}
++    for a in anns:
++        if not a.get("iscrowd", 0):
++            objects[name[a["category_id"]]] += 1
++            per_image.setdefault(a["image_id"], set()).add(name[a["category_id"]])
++    with_class = Counter(c for s in per_image.values() for c in s)
++    total = sum(objects.values())
++    lines = ["| Class | images | objects | share of objects |", "|---|---:|---:|---:|"]
++    for c in CLASSES:
++        lines.append(f"| {c} | {with_class[c]} | {objects[c]} | {100 * objects[c] / max(1, total):.1f}% |")
++    lines.append(f"| **all** | {len(images)} | {total} | 100% |")
++    return "\n".join(lines) + "\n"
++
++
++def main(argv=None):
++    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    ap.add_argument("--annotations", required=True, type=Path, help="COCO instances_<split>.json")
++    ap.add_argument("--out", type=Path, default=ROOT / "data/coco5")
++    ap.add_argument("--split", default="train2017")
++    ap.add_argument("--max-images", type=int, default=15000)
++    ap.add_argument("--drop-person-only", action="store_true")
++    ap.add_argument("--seed", type=int, default=0)
++    ap.add_argument("--workers", type=int, default=16)
++    ap.add_argument("--dry-run", action="store_true", help="print counts, download nothing")
++    args = ap.parse_args(argv)
++
++    data = json.loads(args.annotations.read_text())
++    images, anns, skipped = choose_images(data, args.max_images, args.drop_person_only, args.seed)
++    print(f"{len(images)} images chosen; skipped: {dict(skipped)}")
++    print(counts_table(images, anns, data["categories"]))
++    if args.dry_run:
++        return
++
++    dest = args.out / args.split
++    dest.mkdir(parents=True, exist_ok=True)
++    failed = {}
++    with ThreadPoolExecutor(args.workers) as pool:
++        futures = [pool.submit(fetch, im, dest) for im in images]
++        for k, fut in enumerate(as_completed(futures), 1):
++            image_id, err = fut.result()
++            if err:
++                failed[image_id] = err
++            if k % 500 == 0 or k == len(futures):
++                print(f"  {k}/{len(futures)} done, {len(failed)} failed", flush=True)
++
++    images = [im for im in images if im["id"] not in failed]
++    anns = [a for a in anns if a["image_id"] not in failed]
++    cats = [c for c in data["categories"] if c["name"] in COCO_TO_OURS]
++    (args.out / "annotations").mkdir(parents=True, exist_ok=True)
++    out_json = args.out / "annotations" / f"instances_{args.split}.json"
++    out_json.write_text(json.dumps({"images": images, "annotations": anns, "categories": cats}))
++    table = counts_table(images, anns, cats)
++    note = (f"COCO {args.split} subset: {len(images)} images with our classes "
++            f"(max {args.max_images}, seed {args.seed}, person-only images "
++            f"{'dropped' if args.drop_person_only else 'kept'}); {len(failed)} left out (download or size check).\n\n")
++    (args.out / "subset_counts.md").write_text(note + table)
++    for image_id, err in list(failed.items())[:10]:
++        print(f"  left out {image_id}: {err}")
++    print(f"saved {out_json} ({len(images)} images) and {args.out / 'subset_counts.md'}")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/scripts/make_dataset_zip.py b/scripts/make_dataset_zip.py
+new file mode 100644
+index 0000000..2b934e9
+--- /dev/null
++++ b/scripts/make_dataset_zip.py
+@@ -0,0 +1,60 @@
++"""Package our campus test set (frames + labels + README) as the dataset zip. Owner: Mariam Abdelaal
++
++    python scripts/make_dataset_zip.py                       # -> dist/campus_dataset.zip
++    python scripts/make_dataset_zip.py --include-videos      # also the source videos (large)
++
++Refuses to build while scripts/check_campus_labels.py reports errors, so the submitted labels are
++the ones the evaluation used. The zip unpacks to campus_dataset/ with the VOC-format folder, the
++README (docs/campus_dataset.md), label_counts.md and frames_manifest.csv.
++"""
++from __future__ import annotations
++
++import argparse
++import sys
++import zipfile
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++
++from scripts.check_campus_labels import check, counts_table  # noqa: E402
++
++
++def main(argv=None):
++    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    ap.add_argument("--root", type=Path, default=ROOT / "data/VOCdevkit/VOC2026")
++    ap.add_argument("--readme", type=Path, default=ROOT / "docs/campus_dataset.md")
++    ap.add_argument("--out", type=Path, default=ROOT / "dist/campus_dataset.zip")
++    ap.add_argument("--videos", type=Path, default=ROOT / "videos")
++    ap.add_argument("--include-videos", action="store_true")
++    args = ap.parse_args(argv)
++
++    errors, _, frames, counts = check(args.root)
++    if errors:
++        for e in errors[:20]:
++            print("ERROR:", e)
++        raise SystemExit(f"{len(errors)} label errors: fix them (scripts/check_campus_labels.py) before zipping")
++    ids = (args.root / "ImageSets" / "Main" / "test.txt").read_text().split()
++    files = [args.root / "ImageSets" / "Main" / "test.txt"]
++    files += [args.root / "JPEGImages" / f"{i}.jpg" for i in ids]
++    files += [args.root / "Annotations" / f"{i}.xml" for i in ids]
++    manifest = args.root / "frames_manifest.csv"
++
++    args.out.parent.mkdir(parents=True, exist_ok=True)
++    top = Path("campus_dataset")
++    with zipfile.ZipFile(args.out, "w", zipfile.ZIP_DEFLATED) as z:
++        for f in files:
++            z.write(f, top / "VOC2026" / f.relative_to(args.root))
++        if manifest.exists():
++            z.write(manifest, top / "frames_manifest.csv")
++        z.writestr(str(top / "label_counts.md"), counts_table(frames, counts))
++        z.write(args.readme, top / "README.md")
++        if args.include_videos:
++            for v in sorted(p for p in args.videos.iterdir() if p.suffix.lower() in (".mp4", ".mov", ".avi")):
++                z.write(v, top / "videos" / v.name)
++    size = args.out.stat().st_size / 1e6
++    print(f"saved {args.out} ({len(ids)} frames, {size:.1f} MB)")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/src/dataset.py b/src/dataset.py
+index 06f465b..4cf34eb 100644
+--- a/src/dataset.py
++++ b/src/dataset.py
+@@ -38,10 +38,12 @@ padded with the MEAN colour, so padding is exactly 0 after normalisation. ``prep
+ 
+ Image ids: every image gets a canonical id "<year>_<number>". VOC2007 files are named "000032",
+ so they become "2007_000032"; VOC2012 files already look like "2007_000032" or "2010_001234".
+-VOC2012 trainval re-uses some VOC2007 images under the same number, so with 07+12 the same photo
+-would appear twice and could land in both train and val. Duplicates are dropped (the first set
++The two numberings could clash, so as a safety check an id seen twice is used once (the first set
+ listed wins), and any image that is in VOC2007 test is removed from train/val, so the test set
+-stays unseen.
++stays unseen. On the real VOC 07+12 trainval both checks found nothing (16,551 distinct images).
++
++Bonus: ``COCO5Dataset`` (end of this file) gives COCO images of the same 5 classes in the same
++format, as extra training data through ``data.extra_train`` (configs/centernet_voc5_coco.yaml).
+ 
+ Train/val split: all images of the given sets are sorted by id, shuffled with ``seed`` and cut
+ ``val_fraction`` / rest, so train and val never share an image. Train then drops difficult objects
+@@ -294,7 +296,7 @@ class VOC5Dataset(Dataset):
+             if test_txt.exists():
+                 test_ids = {canonical_id(2007, i) for i in _read_ids(self.root, 2007, "test")}
+             elif self.require_test_list and any(year != 2007 for year, _ in self.sets):
+-                # Only other years' lists (VOC2012 re-uses 2007 ids) can contain 2007 test images.
++                # Only other years' lists (VOC2012 has 2007_* ids) could contain 2007 test images.
+                 # Without the list we cannot keep VOC2007 test images out of train/val.
+                 raise FileNotFoundError(
+                     f"{test_txt} not found: extract VOCtest_06-Nov-2007.tar into the same VOC2007/ "
+@@ -372,3 +374,100 @@ class VOC5Dataset(Dataset):
+     def __repr__(self):
+         return (f"VOC5Dataset(split={self.split}, sets={self.sets}, images={len(self)}, "
+                 f"augment={self.augment})")
++
++
++# ----------------------------------------------------------------------------------------------
++# Bonus: COCO restricted to our 5 classes (extra training data)
++# ----------------------------------------------------------------------------------------------
++
++COCO_TO_OURS = {"person": "person", "car": "car", "bicycle": "bicycle", "motorcycle": "motorbike",
++                "bus": "bus"}
++
++
++class COCO5Dataset(VOC5Dataset):
++    """COCO images that contain at least one of our 5 classes, as extra *training* data.
++
++        ds = COCO5Dataset(root="data/coco5", split="train2017", input_size=384, augment=True)
++        root/annotations/instances_<split>.json   COCO annotation file (the full one, or the
++                                                  smaller one written by scripts/make_coco5_subset.py)
++        root/<split>/<file_name>                  the images
++
++    Returns exactly what VOC5Dataset(split="train") returns, so train.py can concatenate the two
++    (``data.extra_train`` in configs/centernet_voc5_coco.yaml). It goes through the same
++    letterbox, augmentation and MEAN/STD as VOC.
++
++    COCO "motorcycle" becomes our "motorbike". Crowd regions (``iscrowd=1``, one box around a
++    group of people) are dropped like VOC difficult objects. Options:
++        max_images       keep a random subset of this many images (fixed by ``seed``)
++        drop_person_only skip images whose only objects are people (person is already ~68% of
++                         VOC objects; this gives the rarer classes a larger share)
++
++    Only for training: the test numbers stay on VOC 2007 test.
++    """
++
++    def __init__(self, root, split: str = "train2017", input_size: int = 384, augment: bool = True,
++                 max_images: int | None = None, drop_person_only: bool = False, seed: int = 0,
++                 annotations=None):
++        import json
++        root = Path(root)
++        if not root.is_absolute() and not root.exists():
++            root = Path(__file__).resolve().parents[1] / root
++        self.root, self.coco_split = root, split
++        self.split, self.size, self.augment, self.seed = "train", input_size, augment, seed
++        self.sets, self.val_fraction = [], 0.0
++        self.info = Counter()
++
++        ann_path = Path(annotations) if annotations else root / "annotations" / f"instances_{split}.json"
++        if not ann_path.exists():
++            raise FileNotFoundError(f"{ann_path} not found. See docs/data.md (COCO bonus) or run "
++                                    "scripts/make_coco5_subset.py.")
++        data = json.loads(ann_path.read_text())
++        to_label = {c["id"]: CLASS_TO_ID[COCO_TO_OURS[c["name"]]] for c in data["categories"]
++                    if c["name"] in COCO_TO_OURS}
++        objects: dict[int, list] = {}
++        for a in data["annotations"]:
++            label = to_label.get(a["category_id"])
++            if label is None:
++                continue
++            if a.get("iscrowd", 0):
++                self.info["crowd_boxes_dropped"] += 1
++                continue
++            x, y, w, h = a["bbox"]
++            if w <= 0 or h <= 0:
++                continue
++            objects.setdefault(a["image_id"], []).append((x, y, x + w, y + h, label))
++
++        records = []
++        for im in sorted(data["images"], key=lambda im: im["id"]):
++            objs = objects.get(im["id"])
++            if not objs:
++                self.info["images_without_5_classes"] += 1
++                continue
++            labels = np.array([o[4] for o in objs], np.int64)
++            if drop_person_only and (labels == CLASS_TO_ID["person"]).all():
++                self.info["person_only_images_dropped"] += 1
++                continue
++            records.append({"path": str(root / split / im["file_name"]), "id": f"coco_{im['id']}",
++                            "boxes": np.array([o[:4] for o in objs], np.float32).reshape(-1, 4),
++                            "labels": labels, "difficult": np.zeros(len(objs), bool),
++                            "size": (int(im["width"]), int(im["height"]))})
++        if max_images is not None and max_images < len(records):
++            pick = np.sort(np.random.default_rng(seed).choice(len(records), max_images, replace=False))
++            self.info["images_not_sampled"] += len(records) - max_images
++            records = [records[i] for i in pick]
++        self.records = records
++        self.info["images"] = len(records)
++
++    def load_raw(self, idx: int):
++        # COCO boxes refer to the stored pixels, so EXIF rotation must not be applied here.
++        r = self.records[idx]
++        img = cv2.imread(r["path"], cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
++        if img is None:
++            raise FileNotFoundError(f"{r['path']} (download it with scripts/make_coco5_subset.py)")
++        if (img.shape[1], img.shape[0]) != tuple(r["size"]):
++            raise ValueError(f"{r['path']}: image is {img.shape[1]}x{img.shape[0]} but the annotation says "
++                             f"{r['size'][0]}x{r['size'][1]}. make_coco5_subset.py drops such images.")
++        return img, r["boxes"].copy(), r["labels"].copy(), r["difficult"].copy()
++
++    def __repr__(self):
++        return f"COCO5Dataset(split={self.coco_split}, images={len(self)}, augment={self.augment})"
+diff --git a/tests/fake_voc.py b/tests/fake_voc.py
+index eb9412f..2d9df8d 100644
+--- a/tests/fake_voc.py
++++ b/tests/fake_voc.py
+@@ -72,3 +72,44 @@ def make_fake_voc(root: Path) -> Path:
+             objects = special.get(file_id) or _random_objects(rng, size)
+             _write_image(base, file_id, objects, size)
+     return root
++
++
++def make_fake_coco(root: Path) -> Path:
++    """Writes root/source/*.jpg and root/instances_train2017.json in COCO format.
++
++    coco_url points at the local files (file://), so make_coco5_subset.py can "download" them.
++    Edge cases: motorcycle (-> motorbike), a crowd box, a person-only image, a dog-only image and
++    an image whose real size disagrees with its annotation.
++    """
++    src = root / "source"
++    src.mkdir(parents=True, exist_ok=True)
++    cats = [{"id": 1, "name": "person"}, {"id": 2, "name": "bicycle"}, {"id": 3, "name": "car"},
++            {"id": 4, "name": "motorcycle"}, {"id": 6, "name": "bus"}, {"id": 18, "name": "dog"}]
++    plan = {  # image id -> list of (category id, [x, y, w, h], iscrowd)
++        1: [(1, [10, 20, 60, 120], 0), (4, [100, 80, 120, 90], 0)],
++        2: [(3, [50, 50, 150, 80], 0), (1, [0, 0, 200, 150], 1)],   # crowd box dropped
++        3: [(1, [30, 30, 50, 100], 0)],                               # person only
++        4: [(18, [40, 40, 100, 100], 0)],                             # dog only
++        5: [(6, [20, 30, 200, 120], 0), (2, [250, 100, 60, 50], 0)],
++        6: [(3, [10, 10, 50, 40], 0)],                                # wrong size in annotation
++    }
++    colour = {1: (0, 0, 255), 2: (255, 0, 0), 3: (0, 255, 0), 4: (0, 255, 255), 6: (255, 0, 255),
++              18: (255, 255, 0)}
++    images, anns = [], []
++    for image_id, objs in plan.items():
++        w, h = 400, 300
++        img = np.full((h, w, 3), BACKGROUND, np.uint8)
++        for cat, (x, y, bw, bh), crowd in objs:
++            if not crowd:
++                img[y:y + bh, x:x + bw] = colour[cat]
++            anns.append({"id": len(anns) + 1, "image_id": image_id, "category_id": cat,
++                         "bbox": [x, y, bw, bh], "iscrowd": crowd, "area": bw * bh})
++        name = f"{image_id:012d}.jpg"
++        cv2.imwrite(str(src / name), img, [cv2.IMWRITE_JPEG_QUALITY, 100])
++        aw, ah = (w, h) if image_id != 6 else (h, w)
++        images.append({"id": image_id, "file_name": name, "width": aw, "height": ah,
++                       "coco_url": (src / name).resolve().as_uri()})
++    path = root / "instances_train2017.json"
++    import json
++    path.write_text(json.dumps({"images": images, "annotations": anns, "categories": cats}))
++    return path
+diff --git a/tests/test_campus_tools.py b/tests/test_campus_tools.py
+new file mode 100644
+index 0000000..47f0a5c
+--- /dev/null
++++ b/tests/test_campus_tools.py
+@@ -0,0 +1,118 @@
++"""Campus test-set tools on generated videos: extract_frames -> labels -> check -> zip -> loader."""
++import zipfile
++
++import cv2
++import numpy as np
++import pytest
++
++from scripts import check_campus_labels as C
++from scripts import extract_frames as E
++from scripts import make_dataset_zip as Z
++from src import dataset as D
++
++W, H, N = 320, 240, 60
++
++
++def car_box(i):
++    """A red 'car' block moving left to right; frame i -> xyxy in pixels."""
++    x = 10 + 3 * i
++    return x, 80, x + 60, 120
++
++
++def render(i):
++    img = np.full((H, W, 3), 128, np.uint8)
++    cv2.putText(img, f"{i}", (5, 230), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 1)  # texture
++    x1, y1, x2, y2 = car_box(i)
++    img[y1:y2, x1:x2] = (0, 255, 0)
++    return img
++
++
++@pytest.fixture()
++def videos(tmp_path):
++    paths = []
++    for k in range(2):
++        p = tmp_path / f"walk{k}.avi"
++        vw = cv2.VideoWriter(str(p), cv2.VideoWriter_fourcc(*"MJPG"), 30, (W, H))
++        if not vw.isOpened():
++            pytest.skip("OpenCV build cannot write MJPG video")
++        for i in range(N):
++            vw.write(render(i))
++        vw.release()
++        paths.append(p)
++    return paths
++
++
++def write_xml(root, fid, objects, size=(W, H)):
++    objs = "".join(
++        f"<object><name>{n}</name><difficult>{int(d)}</difficult><bndbox><xmin>{b[0] + 1}</xmin>"
++        f"<ymin>{b[1] + 1}</ymin><xmax>{b[2]}</xmax><ymax>{b[3]}</ymax></bndbox></object>"
++        for n, b, d in objects)
++    (root / "Annotations" / f"{fid}.xml").write_text(
++        f"<annotation><filename>{fid}.jpg</filename><size><width>{size[0]}</width>"
++        f"<height>{size[1]}</height><depth>3</depth></size>{objs}</annotation>")
++
++
++def label_all(root, typo=None):
++    """What a labeller would do: one box per frame on the moving block (VOC 1-based coords)."""
++    for fid in (root / "ImageSets/Main/test.txt").read_text().split():
++        idx = int(fid.split("_")[1])
++        write_xml(root, fid, [(typo or "car", car_box(idx), idx % 2 == 1)])
++
++
++def test_extract_label_check_zip_and_load(videos, tmp_path):
++    root = tmp_path / "VOCdevkit" / "VOC2026"
++    E.main([*map(str, videos), "--total", "10", "--out", str(root), "--min-sharpness", "0"])
++    ids = (root / "ImageSets/Main/test.txt").read_text().split()
++    assert len(ids) == 10 and {i.split("_")[0] for i in ids} == {"campus1", "campus2"}
++    frames = sorted(int(i.split("_")[1]) for i in ids if i.startswith("campus1"))
++    assert min(np.diff(frames)) >= 5                       # spread out, not neighbouring frames
++    assert (root / "frames_manifest.csv").read_text().count("walk0.avi") == 5
++
++    # unlabelled frames are errors
++    errors, *_ = C.check(root)
++    assert len(errors) == 10 and "not labelled" in errors[0]
++
++    label_all(root, typo="motorcycle")
++    errors, *_ = C.check(root)
++    assert errors and "did you mean 'motorbike'" in errors[0]
++    with pytest.raises(SystemExit):
++        Z.main(["--root", str(root), "--out", str(tmp_path / "x.zip")])  # refuses with errors
++
++    label_all(root)
++    assert C.main(["--root", str(root), "--preview-out", str(tmp_path / "p.png")]) == 0
++    assert (tmp_path / "p.png").exists() and "| car | 10 | 10 |" in (root / "label_counts.md").read_text()
++
++    readme = tmp_path / "README.md"
++    readme.write_text("campus")
++    Z.main(["--root", str(root), "--readme", str(readme), "--out", str(tmp_path / "campus.zip")])
++    names = zipfile.ZipFile(tmp_path / "campus.zip").namelist()
++    assert "campus_dataset/README.md" in names and "campus_dataset/VOC2026/ImageSets/Main/test.txt" in names
++    assert sum(n.endswith(".jpg") for n in names) == 10 and sum(n.endswith(".xml") for n in names) == 10
++
++    # the frames load as a VOC test split (what scripts/evaluate.py --test-set 2026 test uses)
++    ds = D.VOC5Dataset(tmp_path / "VOCdevkit", sets=[(2026, "test")], split="test")
++    assert len(ds) == 10
++    for i in range(len(ds)):
++        image, target = ds[i]
++        assert target["labels"].tolist() == [D.CLASS_TO_ID["car"]]
++        assert target["difficult"].dtype == D.torch.bool
++        x1, y1, x2, y2 = target["boxes"][0].tolist()
++        patch = D.denormalize(image)[int(y1) + 2:int(y2) - 2, int(x1) + 2:int(x2) - 2]
++        assert (cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)[..., 1] > 60).mean() > 0.9  # box on the block
++
++
++def test_check_catches_size_and_box_errors(videos, tmp_path):
++    root = tmp_path / "VOC2026"
++    E.main([str(videos[0]), "--total", "3", "--out", str(root), "--min-sharpness", "0"])
++    a, b, c = (root / "ImageSets/Main/test.txt").read_text().split()
++    write_xml(root, a, [("car", (10, 10, 50, 50), False)], size=(H, W))      # rotated size
++    write_xml(root, b, [("car", (10, 10, 400, 50), False)])                  # outside the image
++    write_xml(root, c, [])                                                   # empty: warning only
++    errors, warnings, *_ = C.check(root)
++    assert any("XML size" in e for e in errors) and any("outside" in e for e in errors)
++    assert len(errors) == 2 and len(warnings) == 1
++
++
++def test_sharpness_prefers_sharp_frames():
++    sharp = render(10)
++    assert E.sharpness(sharp) > E.sharpness(cv2.GaussianBlur(sharp, (15, 15), 5))
+diff --git a/tests/test_coco5.py b/tests/test_coco5.py
+new file mode 100644
+index 0000000..f6f8c94
+--- /dev/null
++++ b/tests/test_coco5.py
+@@ -0,0 +1,94 @@
++"""COCO bonus data: scripts/make_coco5_subset.py and src.dataset.COCO5Dataset on a fake COCO folder."""
++import json
++
++import numpy as np
++import pytest
++import torch
++
++from scripts import make_coco5_subset as M
++from src import dataset as D
++from src.model import build_model
++from src.train_utils import EncodedDataset, detection_collate
++from tests.fake_voc import make_fake_coco, make_fake_voc
++
++
++@pytest.fixture()
++def subset(tmp_path):
++    ann = make_fake_coco(tmp_path / "coco")
++    out = tmp_path / "coco5"
++    M.main(["--annotations", str(ann), "--out", str(out), "--workers", "2"])
++    return out
++
++
++def test_subset_keeps_only_good_images_with_our_classes(subset):
++    data = json.loads((subset / "annotations" / "instances_train2017.json").read_text())
++    ids = sorted(im["id"] for im in data["images"])
++    assert ids == [1, 2, 3, 5]          # 4 is dog-only; 6 failed the size check
++    assert {c["name"] for c in data["categories"]} == set(D.COCO_TO_OURS)
++    assert all((subset / "train2017" / im["file_name"]).exists() for im in data["images"])
++    assert "person" in (subset / "subset_counts.md").read_text()
++
++
++def test_subset_options(tmp_path):
++    ann = make_fake_coco(tmp_path / "coco")
++    data = json.loads(ann.read_text())
++    imgs, _, skipped = M.choose_images(data, None, True, 0)
++    assert 3 not in {im["id"] for im in imgs} and skipped["person_only"] == 1
++    imgs, _, skipped = M.choose_images(data, 2, False, 0)
++    assert len(imgs) == 2 and skipped["not_sampled"] == 3
++
++
++def test_coco5_dataset_follows_the_interface(subset):
++    ds = D.COCO5Dataset(subset, split="train2017", augment=False)
++    assert len(ds) == 4 and ds.info["crowd_boxes_dropped"] == 1
++    by_id = {r["id"]: r for r in ds.records}
++    assert by_id["coco_1"]["labels"].tolist() == [D.CLASS_TO_ID["person"], D.CLASS_TO_ID["motorbike"]]
++    assert by_id["coco_1"]["boxes"][1].tolist() == [100, 80, 220, 170]    # xywh -> xyxy
++    assert by_id["coco_2"]["labels"].tolist() == [D.CLASS_TO_ID["car"]]   # crowd person gone
++    for augment in (False, True):
++        ds = D.COCO5Dataset(subset, split="train2017", augment=augment)
++        for i in range(len(ds)):
++            image, target = ds[i]
++            assert image.dtype == torch.float32 and tuple(image.shape) == (3, 384, 384)
++            assert target["boxes"].shape[1] == 4 and target["labels"].dtype == torch.int64
++            assert (target["boxes"][:, 2] > target["boxes"][:, 0]).all()
++            assert "difficult" not in target                               # same as VOC train
++            sat = _inside_saturation(image, target["boxes"])
++            assert all(s > 0.9 for s in sat), (target["image_id"], sat)
++
++
++def _inside_saturation(image, boxes, margin=3):
++    import cv2
++    bgr = D.denormalize(image)
++    out = []
++    for x1, y1, x2, y2 in boxes.round().int().tolist():
++        patch = bgr[y1 + margin:y2 - margin, x1 + margin:x2 - margin]
++        if patch.size:
++            out.append(float((cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)[..., 1] > 60).mean()))
++    return out
++
++
++def test_coco5_options(subset):
++    assert len(D.COCO5Dataset(subset, drop_person_only=True)) == 3
++    small = D.COCO5Dataset(subset, max_images=2, seed=0)
++    assert len(small) == 2 and [r["id"] for r in small.records] == \
++        [r["id"] for r in D.COCO5Dataset(subset, max_images=2, seed=0).records]
++
++
++def test_train_script_concatenates_voc_and_coco(subset, tmp_path):
++    """configs/centernet_voc5_coco.yaml path: build_datasets adds COCO to VOC train only."""
++    from scripts.train import build_datasets
++    from src.config import apply_overrides, load_config
++    voc = make_fake_voc(tmp_path / "VOCdevkit")
++    cfg = apply_overrides(load_config("configs/centernet_voc5_coco.yaml"), [f"data.voc_root={voc}"])
++    assert cfg["data"]["extra_train"][0]["class"] == "COCO5Dataset"
++    cfg["data"]["extra_train"] = [{"class": "COCO5Dataset", "kwargs": {"root": str(subset), "split": "train2017"}}]
++    train, val = build_datasets(cfg)
++    voc_only, _ = build_datasets({**cfg, "data": {**cfg["data"], "extra_train": None}})
++    assert len(train) == len(voc_only) + 4
++    model = build_model({"classes": D.CLASSES, "model": {
++        "head": "centernet", "backbone_widths": [8, 16, 32, 64], "backbone_depths": [1, 1, 1, 1],
++        "neck_channels": 16, "head_channels": 16}})
++    data = EncodedDataset(train, model.target_encoder())
++    images, _, targets = detection_collate([data[i] for i in (0, len(train) - 1)])
++    assert targets[-1]["image_id"].startswith("coco_") and images.shape[0] == 2
+-- 
+2.43.0
+

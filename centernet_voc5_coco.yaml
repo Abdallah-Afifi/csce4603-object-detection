@@ -1,0 +1,8 @@
+# Bonus run: run A plus COCO images of our 5 classes as extra training data.
+# Build the subset first: python scripts/make_coco5_subset.py --annotations <instances_train2017.json> --out data/coco5
+# Validation and test stay on VOC (07+12 val split, VOC 2007 test), so the numbers compare directly with run A.
+base: centernet_voc5.yaml
+data:
+  extra_train:
+    - class: COCO5Dataset
+      kwargs: {root: data/coco5, split: train2017}

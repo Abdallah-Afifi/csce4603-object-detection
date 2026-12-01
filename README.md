@@ -10,7 +10,8 @@ from random initialisation on PASCAL VOC. It does not use pretrained weights or 
 - [Project plan](docs/project_plan.md): goal, pipeline, data, evaluation, who does what
 - [Tasks and checkpoint checklist](docs/tasks.md)
 - [Training guide](docs/training.md): how the model works, how to train, how to load weights
-- [Data](docs/data.md): download, folder layout, loader rules, augmentation, class counts
+- [Data](docs/data.md): download, folder layout, loader rules, augmentation, class counts, COCO bonus
+- [Campus test set](docs/campus_dataset.md): our own videos, labelling rules, dataset zip
 
 ## Pipeline
 
@@ -28,7 +29,8 @@ Comparison baseline: the same backbone and neck with a **grid head** (24×24 cel
 
 ```
 configs/    centernet_voc5.yaml (run A), centernet_voc5_noaug.yaml (B), grid_voc5.yaml (C), smoke_synthetic.yaml
-src/        dataset.py       VOC loader + augmentation                         (Mariam)
+            centernet_voc5_coco.yaml (bonus: A + COCO images of our classes)
+src/        dataset.py       VOC + COCO loaders, augmentation, preprocess      (Mariam)
             model.py         backbone, neck, CenterNet + grid detectors        (Abdallah)
             targets.py       boxes -> heatmap / grid training targets          (Abdallah)
             losses.py        focal loss, L1, grid loss                         (Abdallah)
@@ -38,7 +40,8 @@ src/        dataset.py       VOC loader + augmentation                         (
             evaluate.py      mAP (all-point + VOC07), P/R/F1, confusion matrix (Youssef)
 scripts/    train.py, overfit_check.py, model_summary.py, plot_runs.py         (Abdallah)
             predict.py (image / video / webcam, --show), evaluate.py (test-set metrics)  (Youssef)
-            show_samples.py, dataset_stats.py                                  (Mariam)
+            show_samples.py, dataset_stats.py, make_coco5_subset.py,           (Mariam)
+            extract_frames.py, check_campus_labels.py, make_dataset_zip.py     (Mariam)
 notebooks/  checkpoint_demo.ipynb (25 Nov demo, saved with outputs); train_kaggle.ipynb (optional: train on a free Kaggle GPU)
 tests/      pytest suite (runs on every push via GitHub Actions)
 docs/       plan, tasks, training guide, figures
