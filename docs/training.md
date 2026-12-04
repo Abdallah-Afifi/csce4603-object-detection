@@ -17,7 +17,7 @@ Owner: Abdallah Afifi. Code: `src/model.py`, `src/targets.py`, `src/losses.py`, 
    - Focal loss on the heatmap. Background cells vastly outnumber centres; focal loss down-weights easy cells, and the `(1 - gt)^4` term penalises cells next to a centre less.
    - L1 loss on `wh` and `offset`, at centre cells only.
    - Total = 1.0·heatmap + 0.1·wh + 1.0·offset.
-6. **Decoding.** Take the sigmoid of the heatmap. A cell is a detection if it is the maximum of its 3×3 neighbourhood, which replaces NMS. Keep the top 100 peaks, then build boxes from `wh` and `offset`.
+6. **Decoding.** Take the sigmoid of the heatmap. A cell is a detection if it is the maximum of its 3×3 neighbourhood. Keep the top 100 peaks, then build boxes from `wh` and `offset`. Large objects sometimes make several peaks (duplicate boxes, a failure case of the checkpoint model), so a class-wise NMS at IoU 0.6 follows. The threshold was chosen on the validation split; it raised the checkpoint model's test mAP from 0.266 to 0.312 (`docs/results/checkpoint_voc07/nms_sweep.md`).
 7. **Comparison baseline: our own grid head (idea from YOLO v1, no YOLO code or weights).** This uses the same backbone and the same neck design (stopping at stride 16), with a 24×24 grid. The cell that contains an object's centre predicts one box (centre in the cell, sqrt of the size), an objectness score and the class; outputs then go through NMS. If two objects fall in the same cell, only one can be learned. The training log counts these as `grid_collisions`, a concrete number for the report.
 
 ## Training recipe
