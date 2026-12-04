@@ -89,6 +89,29 @@ Both scripts also take `--fake`, which runs them on a small generated VOC-format
 - `tests/test_dataset_fake_voc.py` runs on every push. It builds a tiny VOC-format folder (`tests/fake_voc.py`) with the same edge cases as the real data (07/12 duplicates, a 2007 test image inside 2012, difficult-only images, images with only other classes) and checks the interface, the split, the filtering, and that boxes still sit on their objects after resize and augmentation.
 - `tests/test_dataset_contract.py` runs the same interface checks on the real VOC once it is in `data/VOCdevkit`.
 
-## 7. Our own videos (after the checkpoint)
+## 7. Our own videos and labelled frames (test only)
 
-3-5 phone videos filmed on and around campus; about 150 frames labelled by hand in VOC format for testing only, never for training. Folder layout and labelling instructions will be added here with the dataset zip.
+3–5 phone videos filmed on and around campus. About 150 frames from them are labelled by hand and used **only for testing**, never for training. They are the handout's "test video provided by the project team".
+
+**Filming.** Landscape, 1080p or 720p, steady, daylight plus at least one harder clip (dusk, crowds, far away). Aim for all five classes: the campus buses and the gate traffic give cars and buses; bikes and motorbikes are rarer, so film them when you see them.
+
+**Picking frames.** Take frames spread over every video (e.g. one every 2 s), so they are not near-copies:
+
+```bash
+mkdir -p data/own_frames/JPEGImages
+ffmpeg -i videos/clip1.mp4 -vf fps=0.5 -q:v 2 data/own_frames/JPEGImages/clip1_%04d.jpg
+```
+
+Frames written by ffmpeg or OpenCV are stored upright, which avoids the EXIF-rotation problem of phone photos.
+
+**Labelling.** Use labelImg (`pip install labelImg`, choose "PascalVOC" format) or CVAT (export "Pascal VOC 1.1"). Class names must be exactly `person`, `car`, `bicycle`, `motorbike`, `bus`. Box every visible object of these classes; tick "difficult" for objects too small or too hidden to be fair (they are then ignored, as in VOC). Frames with none of our classes are kept: they test false positives.
+
+```
+data/own_frames/
+  JPEGImages/clip1_0001.jpg ...
+  Annotations/clip1_0001.xml ...      # one Pascal VOC XML per frame
+```
+
+**Scoring.** `python scripts/evaluate.py runs/E_coco runs/A_centernet --frames data/own_frames --out docs/results/own_frames` gives mAP, precision, recall, error rate and the confusion matrix on our frames (`src.dataset.FramesDataset` reads the folder). The score threshold is still chosen on the VOC validation split.
+
+**Dataset zip for the submission.** The videos, `own_frames/` and a short README (where and when each clip was filmed, the phone, frame count per clip, and the labelling rules above).

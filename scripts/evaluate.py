@@ -2,6 +2,7 @@
 
     python scripts/evaluate.py runs/A_centernet runs/B_noaug runs/C_grid --out docs/results/comparison
     python scripts/evaluate.py runs/checkpoint_voc07/best.pt --max-images 500      # quick look
+    python scripts/evaluate.py runs/E_coco --frames data/own_frames --out docs/results/own_frames
 
 For every run (a run folder means its best.pt):
   1. Validation set: find the score threshold with the best F1. The operating point is chosen on
@@ -10,6 +11,8 @@ For every run (a run folder means its best.pt):
      the official VOC2007 11-point), per-class AP, and precision / recall / F1 / error rate at the val
      threshold. Also the detection confusion matrix, the precision-recall curve, and FPS (batch 1,
      model + decode).
+With --frames DIR the test set is our own labelled video frames instead (DIR/Annotations/*.xml in
+Pascal VOC format + DIR/JPEGImages/); the threshold is still chosen on the VOC validation split.
 Predictions and ground truth are compared in the 384x384 network-input space, as in training.
 
 Writes <out>/<run>/metrics.json, confusion_matrix.png, pr_curve.png and <out>/summary.md, a table
@@ -120,7 +123,10 @@ def evaluate_run(weights, args, device):
     size = cfg["input_size"]
     common = dict(input_size=size, val_fraction=data.get("val_fraction", 0.1), seed=data.get("seed", 0))
     val = D.VOC5Dataset(root, sets=[tuple(s) for s in data["train_sets"]], split="val", **common)
-    test = D.VOC5Dataset(root, sets=[tuple(args.test_set or data["test_set"])], split="test", **common)
+    if args.frames:
+        test = D.FramesDataset(args.frames, input_size=size)
+    else:
+        test = D.VOC5Dataset(root, sets=[tuple(args.test_set or data["test_set"])], split="test", **common)
     if args.max_images:
         val = Subset(val, range(min(args.max_images, len(val))))
         test = Subset(test, range(min(args.max_images, len(test))))
@@ -134,6 +140,7 @@ def evaluate_run(weights, args, device):
     pr = precision_recall(tp, tg, n, score_thresh=thresh)
     result = {
         "weights": str(weights), "epoch": torch.load(weights, map_location="cpu", weights_only=False).get("epoch"),
+        "test_set": str(args.frames) if args.frames else "VOC{} {}".format(*(args.test_set or data["test_set"])),
         "test_images": len(test), "val_images": len(val),
         "mAP": m_all["mAP"], "mAP_voc07_11pt": m_07["mAP"],
         "AP": dict(zip(names, m_all["AP"])),
@@ -167,6 +174,8 @@ def main(argv=None):
     p.add_argument("--out", type=Path, default=ROOT / "docs/results/evaluation")
     p.add_argument("--voc-root", default=None, help="override data.voc_root from the run's config")
     p.add_argument("--test-set", nargs=2, default=None, metavar=("YEAR", "SET"), help="default: data.test_set")
+    p.add_argument("--frames", type=Path, default=None,
+                   help="test on our own labelled frames (Annotations/*.xml + JPEGImages/) instead of VOC")
     p.add_argument("--thresh", type=float, default=None, help="fixed score threshold instead of best-F1 on val")
     p.add_argument("--max-images", type=int, default=None, help="evaluate only the first N images (quick look)")
     p.add_argument("--batch-size", type=int, default=16)
@@ -196,7 +205,7 @@ def main(argv=None):
                      + f" | {r['threshold']:.2f} | {r['precision']:.3f} | {r['recall']:.3f} | {r['f1']:.3f} | "
                        f"{r['error_rate']:.3f} | {r['fps']:.0f} |")
     lines.append("")
-    lines.append(f"Test set: {rows[0][1]['test_images']} images. Threshold = best F1 on the validation split "
+    lines.append(f"Test set: {rows[0][1]['test_set']}, {rows[0][1]['test_images']} images. Threshold = best F1 on the validation split "
                  "(not tuned on test). Error rate = (FP + FN) / (TP + FP + FN). FPS = batch 1, model + decode, "
                  f"on {rows[0][1]['device']}.")
     args.out.mkdir(parents=True, exist_ok=True)

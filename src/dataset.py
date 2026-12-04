@@ -423,3 +423,45 @@ class COCO5Dataset(VOC5Dataset):
 
     def __repr__(self):
         return f"COCO5Dataset(split={self.coco_split}, images={len(self)}, augment={self.augment})"
+
+
+# ----------------------------------------------------------------------------------------------
+# Our own labelled video frames (test only)
+# ----------------------------------------------------------------------------------------------
+
+class FramesDataset(VOC5Dataset):
+    """Our own labelled frames, scored like a test set (never used for training).
+
+    Layout: ``<root>/Annotations/*.xml`` (Pascal VOC XML, e.g. from labelImg or CVAT's "Pascal VOC"
+    export) and the images in ``<root>/JPEGImages/`` (or next to the XML files). The image is the
+    one named in the XML's <filename>, else the XML's stem with .jpg/.jpeg/.png. Objects of other
+    classes are ignored; frames with none of our classes are kept, so false positives on them count.
+    """
+
+    def __init__(self, root, input_size: int = 384):
+        self.root = Path(root)
+        ann_dir = self.root / "Annotations"
+        if not ann_dir.is_dir():
+            raise FileNotFoundError(f"{ann_dir} not found (expected <frames>/Annotations/*.xml + JPEGImages/)")
+        self.split, self.size, self.augment = "test", input_size, False
+        self.info = Counter()
+        self.records = []
+        for xml in sorted(ann_dir.glob("*.xml")):
+            boxes, labels, difficult = parse_voc_xml(xml)
+            self.records.append({"path": str(self._find_image(xml)), "id": xml.stem, "boxes": boxes,
+                                 "labels": labels, "difficult": difficult, "size": xml_image_size(xml)})
+        if not self.records:
+            raise FileNotFoundError(f"no .xml files in {ann_dir}")
+        self.info["images"] = len(self.records)
+
+    def _find_image(self, xml: Path) -> Path:
+        named = ET.parse(xml).getroot().findtext("filename", "").strip()
+        names = ([named] if named else []) + [xml.stem + ext for ext in (".jpg", ".jpeg", ".png", ".JPG", ".PNG")]
+        for folder in (self.root / "JPEGImages", self.root / "images", xml.parent):
+            for name in names:
+                if (folder / name).exists():
+                    return folder / name
+        raise FileNotFoundError(f"no image found for {xml} (looked for {names[:3]} in JPEGImages/)")
+
+    def __repr__(self):
+        return f"FramesDataset({self.root}, images={len(self)})"
