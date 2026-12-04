@@ -98,11 +98,10 @@ Both scripts also take `--fake`, which runs them on a small generated VOC-format
 **Picking frames.** Take frames spread over every video (e.g. one every 2 s), so they are not near-copies:
 
 ```bash
-mkdir -p data/own_frames/JPEGImages
-ffmpeg -i videos/clip1.mp4 -vf fps=0.5 -q:v 2 data/own_frames/JPEGImages/clip1_%04d.jpg
+python scripts/extract_frames.py videos/*.mp4 --every 2 --out data/own_frames/JPEGImages
 ```
 
-Frames written by ffmpeg or OpenCV are stored upright, which avoids the EXIF-rotation problem of phone photos.
+Frames written by OpenCV are stored upright, which avoids the EXIF-rotation problem of phone photos.
 
 **Labelling.** Use labelImg (`pip install labelImg`, choose "PascalVOC" format) or CVAT (export "Pascal VOC 1.1"). Class names must be exactly `person`, `car`, `bicycle`, `motorbike`, `bus`. Box every visible object of these classes; tick "difficult" for objects too small or too hidden to be fair (they are then ignored, as in VOC). Frames with none of our classes are kept: they test false positives.
 
