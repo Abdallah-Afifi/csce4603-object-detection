@@ -111,6 +111,8 @@ data/own_frames/
   Annotations/clip1_0001.xml ...      # one Pascal VOC XML per frame
 ```
 
+**First-pass labels, checking, preview.** First-pass boxes were proposed by a pretrained COCO detector (YOLO11x, run once outside this code base with the ultralytics library), so reviewers correct boxes instead of drawing every one; every frame is then reviewed by hand. The detector is only a labelling aid for our test frames: it is not part of our pipeline and never touches training. `scripts/check_campus_labels.py` must report 0 errors before scoring: it catches unlabelled frames, wrong class names (e.g. `motorcycle`), XML sizes that do not match the image, and boxes outside the image, and writes `label_counts.md` and `docs/figures/own_frames_preview.png`. The labelling rules, including the decisions on local vehicles, are in [`docs/own_frames_README.md`](own_frames_README.md).
+
 **Scoring.** `python scripts/evaluate.py runs/E_coco runs/A_centernet --frames data/own_frames --out docs/results/own_frames` gives mAP, precision, recall, error rate and the confusion matrix on our frames (`src.dataset.FramesDataset` reads the folder). The score threshold is still chosen on the VOC validation split.
 
-**Dataset zip for the submission.** The videos, `own_frames/` and a short README (where and when each clip was filmed, the phone, frame count per clip, and the labelling rules above).
+**Dataset zip for the submission.** The videos, `own_frames/` and a short README (where and when each clip was filmed, the phone, frame count per clip, and the labelling rules above). Built by `python scripts/make_dataset_zip.py` (→ `dist/own_dataset.zip`; it refuses while the checker reports errors), with [`docs/own_frames_README.md`](own_frames_README.md) as the README.

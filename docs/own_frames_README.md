@@ -1,0 +1,67 @@
+# Our own test set: campus videos and labelled frames (owner: Mariam Abdelaal)
+
+Frames from our own phone videos, labelled by hand with the 5 classes. They test the model on new input: a different camera, place, light and street scene from PASCAL VOC. **They are never used for training or for choosing the score threshold.** This file is also the README of the dataset zip.
+
+Fields marked _[fill in]_ are filled in by the team.
+
+## 1. Contents
+
+| Video | Length | Where | Frames | Main content |
+|---|---:|---|---:|---|
+| IMG_4413.mov (→ `campus1_*`) | 24 s | AUC plaza by the AUC sign, daylight, steady | 12 | people, mostly far away |
+| IMG_4415_2.mov (→ `campus2_*`) | 36 s | AUC courtyard, daylight, steady | 28 | people at several distances, golf carts (not labelled) |
+| IMG_4422_2.mov (→ `campus3_*`) | 46 s | road near campus under the monorail, from a moving car, daylight | 55 | cars, motorbikes, minibuses, people |
+| IMG_4423.mov (→ `campus4_*`) | 40 s | same road at sunset, from a moving car, strong glare | 55 | cars, motorbikes, minibuses, pickups |
+
+Filmed _[fill in: dates]_ with _[fill in: phone model]_ (1080p, 30 fps; the first video in 4K at 60 fps). **150 frames** in total. `label_counts.md` has the frames and objects per class.
+
+Known gap: the videos contain almost no bicycles, so bicycle results on this set are not meaningful.
+
+## 2. Folder layout
+
+```
+own_dataset/
+  README.md                       this file
+  label_counts.md                 frames and objects per class
+  frames_manifest.csv             frame id -> source video, frame number, time (s), sharpness
+  videos/                         the source videos
+  own_frames/
+    JPEGImages/campus3_000816.jpg   frame 816 of the third video, 1280x720
+    Annotations/campus3_000816.xml  its labels (Pascal VOC XML)
+```
+
+Put `own_frames/` at `data/own_frames/` in the project and score a model with:
+
+```bash
+python scripts/evaluate.py runs/A_centernet --frames data/own_frames --out docs/results/own_frames
+```
+
+## 3. How it was made
+
+1. **Filming.** Phone held steady, landscape. The two plaza videos were filmed standing still; the two road videos from the passenger seat of a moving car, through the windscreen.
+2. **Frame selection.** Frames are spread evenly over each video, so they are about a second apart rather than near-copies. Around each position the sharpest of a few neighbouring frames (variance of the Laplacian) was kept, to avoid motion blur. The road videos got more frames because they change faster and contain the vehicle classes.
+3. **First-pass labels.** A pretrained detector (YOLO11x, trained on COCO, run once with the ultralytics library; it is a labelling aid, not part of our code or pipeline) drew boxes for our 5 classes on every frame. Objects under 20 px tall were marked difficult. Four golf carts it called "motorbike" were removed.
+4. **Review by hand.** Every frame was checked in _[fill in: CVAT / labelImg]_ by _[fill in: names]_ following the rules in section 4: wrong boxes deleted (pictures of people on billboards, a storefront, a truck), missed objects added, boxes tightened, difficult flags corrected.
+5. **Checking** (`scripts/check_campus_labels.py`). Every frame has an XML and every XML a frame. Class names are exactly ours, each XML's size matches its image, and every box lies inside the image. The preview figure (`docs/figures/own_frames_preview.png`) was inspected by eye.
+6. **Packaging** (`scripts/make_dataset_zip.py`). This refuses to build while the check reports errors.
+
+## 4. Labelling rules
+
+These follow the PASCAL VOC guidelines, so our scores are comparable with the VOC test set.
+
+- **Label every visible person, car, bicycle, motorbike and bus**, including parked vehicles and people in the background.
+- **Tight boxes** around the visible part. If an object is cut off by the frame edge, box the part inside the frame.
+- **Occluded objects:** box the visible part if you can still tell what it is.
+- **Difficult:** tick it when the object is very small (roughly under 20 px tall in the 1280×720 frame), mostly hidden, or you are not sure of its class. mAP ignores difficult objects.
+- **Rider on a bicycle or motorbike:** two boxes, one for the person and one for the vehicle.
+- **Not labelled:** people or vehicles on billboards, posters, screens or reflections; the toy on the car's dashboard; golf carts, tuk-tuks and trucks (not our classes, so a detection on them counts as a false positive, as it would in VOC).
+- **Local vehicles.** Decided by the team: microbuses (white or beige passenger vans) → **car**, as VOC counts vans as cars; the blue public minibuses → **bus**, as VOC counts minibuses as buses; pickup trucks → **not labelled**, since COCO (our extra training data) labels them "truck", which is not one of our classes.
+- **Exact names:** `person`, `car`, `bicycle`, `motorbike`, `bus`, lower case. The checker flags anything else.
+
+## 5. AI use
+
+The first-pass boxes came from a pretrained detector (step 3), and the scripts were written with help from an AI assistant (Claude). Every label was reviewed and corrected by a person (step 4).
+
+## 6. Privacy
+
+The frames show people on and around campus, and number plates on the road. The dataset is for this course only: submit it to the instructors and do not publish it.
