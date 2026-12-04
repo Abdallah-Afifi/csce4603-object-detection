@@ -25,6 +25,20 @@ mkdir -p data && cd data
 tar -xf VOCtrainval_06-Nov-2007.tar && tar -xf VOCtest_06-Nov-2007.tar && tar -xf VOCtrainval_11-May-2012.tar
 ```
 
+### COCO, extra training data (run E)
+
+COCO 2017 is the other dataset the handout recommends. We use it only as extra **training** data; validation and test stay on VOC. `scripts/prepare_coco.py` reads the COCO annotations (`annotations_trainval2017.zip`, 253 MB), keeps the boxes of person, bicycle, car, motorcycle (our motorbike) and bus, and downloads only the images it selects instead of the 19 GB image archive:
+
+| | train2017 | val2017 |
+|---|---|---|
+| images with at least one of our classes | 69,241 | 2,935 |
+| skipped: contain a crowd region of our classes (no per-object boxes) | 5,569 | 244 |
+| kept: every image with a car, bicycle, motorbike or bus | 16,018 | 707 |
+| kept: person-only images (seeded sample, capped at 12,000) | 12,000 of 47,654 | 1,984 |
+| **selected** | **28,018** | **2,691** |
+
+Each image is decoded and its size checked against the annotation before it is saved. `COCO5Dataset` (in `src/dataset.py`) reads the resulting `data/coco/coco5_<split>.json` and returns the same format as `VOC5Dataset`, with the same letterbox and augmentation.
+
 ## 2. Optional: sharing on Kaggle
 
 We train on the laptop, where VOC is in `data/VOCdevkit`. Only if someone trains on Kaggle (optional, see `docs/training.md`): upload the `VOCdevkit` folder once as a private Kaggle dataset and share it with the team (Datasets → New Dataset → upload, then Settings → Sharing). The training notebook finds the folder that contains both `VOC2007/` and `VOC2012/` under `/kaggle/input` by itself. Scripts take the path with `--set data.voc_root=/kaggle/input/<dataset>/VOCdevkit`.

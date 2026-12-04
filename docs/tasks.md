@@ -31,8 +31,8 @@ What we show: the data loads correctly, the model builds, training runs, and the
 
 ## After the checkpoint (26 Nov – 6 Dec)
 
-- [ ] Runs A, B, C trained; `scripts/plot_runs.py` figure + table (Abdallah)
-- [ ] Bonus: COCO 5-class subset (Mariam) + longer run A (Abdallah)
+- [ ] Runs A, B, C, D trained (60 epochs each, `scripts/run_comparison.sh`); `scripts/plot_runs.py` figure + `scripts/evaluate.py` table (Abdallah)
+- [ ] Bonus: run E, A + COCO 5-class subset (`scripts/prepare_coco.py`, `configs/centernet_voc5_coco.yaml`) (Abdallah)
 - [ ] Film 3–5 campus videos; label ~150 frames, never used for training (Mariam)
 - [x] predict.py on video / webcam with box overlay + FPS, `--show` window (done in review; Youssef owns it)
 - [x] `scripts/evaluate.py`: VOC 2007 test mAP (all-point + 11-point), per-class AP, P/R/F1 + error rate at the val best-F1 threshold, P–R curve, confusion matrix, FPS (done in review; Youssef owns it)

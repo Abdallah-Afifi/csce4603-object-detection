@@ -10,7 +10,7 @@ data:
   val_fraction: 0.1                               # 10% of trainval held out for model selection
   test_set: [2007, test]                          # final numbers only; never used for training
   seed: 0
-  # Bonus: more training data from COCO restricted to our 5 classes (once src/dataset.py has it):
+  # Bonus: more training data from COCO restricted to our 5 classes (see configs/centernet_voc5_coco.yaml):
   # extra_train:
   #   - class: COCO5Dataset
   #     kwargs: {root: data/coco, split: train2017}

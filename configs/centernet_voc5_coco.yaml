@@ -1,0 +1,19 @@
+# Run E (bonus / final demo model): run A plus COCO images of our 5 classes as extra training data.
+# Validation (best.pt selection) and test stay on PASCAL VOC, so its numbers compare directly with A.
+#   python scripts/prepare_coco.py --split train2017      # once each: select, download and check images
+#   python scripts/prepare_coco.py --split val2017        # COCO val is also used for training only
+#   python scripts/train.py --config configs/centernet_voc5_coco.yaml --out runs/E_coco
+# Training set: VOC 07+12 train (7,320 images) + COCO (about 30,700) = about 38,000 images per epoch,
+# about 7.5 min per epoch on the laptop GPU, so 90 epochs is about 12 hours.
+base: centernet_voc5.yaml
+data:
+  extra_train:
+    - class: COCO5Dataset
+      kwargs: {root: data/coco, split: train2017}
+    - class: COCO5Dataset
+      kwargs: {root: data/coco, split: val2017}
+train:
+  epochs: 90
+  warmup_epochs: 1
+  workers: 6            # COCO images are larger to decode
+  eval_interval: 2

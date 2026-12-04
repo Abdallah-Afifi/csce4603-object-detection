@@ -41,13 +41,17 @@ python scripts/train.py --config configs/smoke_synthetic.yaml --out runs/smoke
 # 1. Can the model memorise 8 real images? Saves docs/figures/overfit_check.png
 python scripts/overfit_check.py --config configs/centernet_voc5.yaml
 
-# 2. The three runs for the comparison section
-python scripts/train.py --config configs/centernet_voc5.yaml       --out runs/A_centernet
-python scripts/train.py --config configs/centernet_voc5_noaug.yaml --out runs/B_noaug
-python scripts/train.py --config configs/grid_voc5.yaml            --out runs/C_grid
+# 2. The four comparison runs, one after another, 60 epochs each (about 5.5 h on the laptop)
+sh scripts/run_comparison.sh            # A_centernet, C_grid, B_noaug, D_grid_noaug in runs/
+
+# 2b. Run E, the final model: A plus COCO images of our classes (about 12 h)
+python scripts/prepare_coco.py --split train2017
+python scripts/prepare_coco.py --split val2017
+caffeinate -i python scripts/train.py --config configs/centernet_voc5_coco.yaml --out runs/E_coco
 
 # 3. Report figure + table
-python scripts/plot_runs.py runs/A_centernet runs/B_noaug runs/C_grid --out docs/figures/runs.png
+python scripts/plot_runs.py runs/A_centernet runs/B_noaug runs/C_grid runs/D_grid_noaug --out docs/figures/runs.png
+python scripts/evaluate.py runs/A_centernet runs/B_noaug runs/C_grid runs/D_grid_noaug runs/E_coco --out docs/results/final
 python scripts/model_summary.py --config configs/centernet_voc5.yaml
 ```
 
@@ -58,11 +62,15 @@ Re-running the same command, with the same `--set` values, resumes from `runs/<n
 
 The runs train on an Apple M5 Pro laptop GPU (PyTorch MPS backend), which is about as fast as Kaggle's free T4. Measured speeds:
 
-| Run | Training speed | 120 epochs on VOC 07+12 (incl. validation) |
-|---|---|---|
-| A, CenterNet | about 91 images/s | about 3.5–4 h |
-| B, CenterNet without augmentation | about 91 images/s | about 3.5–4 h |
-| C, grid head | about 145 images/s | about 2.5 h |
+| Run | Config | What it tests | Epochs | Time on the laptop |
+|---|---|---|---|---|
+| A | `centernet_voc5.yaml` | main model, heatmap head | 60 | about 1.7 h (88 images/s) |
+| B | `centernet_voc5_noaug.yaml` | A without augmentation | 60 | about 1.7 h |
+| C | `grid_voc5.yaml` | our grid head instead of the heatmap head | 60 | about 1.1 h |
+| D | `grid_voc5_noaug.yaml` | C without augmentation | 60 | about 1.1 h |
+| E | `centernet_voc5_coco.yaml` | A + 30,700 COCO images of our classes (final and demo model) | 90 | about 12 h |
+
+A–D are the comparison (heatmap vs grid head, each with and without augmentation) and use the same data and the same 60-epoch budget. E is not part of that comparison: it shows what more data adds. Its validation and test sets are still VOC, so its numbers compare directly with A.
 
 Run them one after another, overnight, with the laptop plugged in. `caffeinate -i` keeps macOS awake, and an interrupted run resumes when you re-run the same command:
 
@@ -70,8 +78,8 @@ Run them one after another, overnight, with the laptop plugged in. `caffeinate -
 caffeinate -i python scripts/train.py --config configs/centernet_voc5.yaml --out runs/A_centernet
 ```
 
-- Run A first. It is the main model and the source of the demo weights.
-- **All three runs must use the same epoch count**, because the comparison is only fair at the same budget. If time is short, train A, B and C for 60 epochs each and give A a longer run separately for the final demo weights. Don't compare a 120-epoch A against 60-epoch B and C.
+- **A–D must use the same epoch count**, because the comparison is only fair at the same budget. `run_comparison.sh` sets it for all four (`EPOCHS=120 sh scripts/run_comparison.sh` for a longer budget).
+- Run E after the comparison runs; the GPU runs one job at a time.
 - PASCAL VOC is already in `data/VOCdevkit` on the laptop (see `docs/data.md` to download it elsewhere).
 
 ## Optional: Kaggle (free GPU) for parallel runs
@@ -100,7 +108,7 @@ Use the same call for the grid model; `load_model` reads the head type from the 
 
 ## Bonus (precision and recall > 85%): levers in this code
 
-- **More data:** add COCO images of the same 5 classes through `data.extra_train` in the config (Mariam's `COCO5Dataset`). This is the biggest gain when training from scratch.
+- **More data (run E):** COCO images of the same 5 classes through `data.extra_train` (`COCO5Dataset`, `scripts/prepare_coco.py`). Every image with a car, bicycle, motorbike or bus is used, plus 12,000 sampled person-only images (person already dominates VOC); images with crowd regions are skipped. This is the biggest gain when training from scratch.
 - **Longer training:** set a larger `train.epochs` from the start. Resuming with a different `epochs`, batch size or learning rate is refused, because the cosine schedule would jump; `--allow-config-change` overrides this.
 - **Larger input:** `--set input_size=512` helps small objects but is about 1.8× slower.
 - **Operating point:** report precision and recall at the score threshold that maximises F1, and show the full P–R curve on the VOC test set and on our own video frames.

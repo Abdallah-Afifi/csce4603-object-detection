@@ -61,12 +61,14 @@ PASCAL VOC (2007 trainval + test, 2012 trainval) goes in `data/VOCdevkit/VOC2007
 
 ```bash
 python scripts/train.py --config configs/smoke_synthetic.yaml --out runs/smoke     # pipeline check, no data
-python scripts/train.py --config configs/centernet_voc5.yaml  --out runs/A_centernet
-python scripts/evaluate.py runs/A_centernet runs/B_noaug runs/C_grid --out docs/results/comparison
+sh scripts/run_comparison.sh                                                       # runs A-D, 60 epochs each
+python scripts/prepare_coco.py --split train2017 && python scripts/prepare_coco.py --split val2017
+python scripts/train.py --config configs/centernet_voc5_coco.yaml --out runs/E_coco  # final model, VOC + COCO
+python scripts/evaluate.py runs/A_centernet runs/B_noaug runs/C_grid runs/D_grid_noaug runs/E_coco --out docs/results/final
 python scripts/predict.py --weights runs/A_centernet/best.pt --source clip.mp4 --show
 ```
 
-Re-running the same command resumes from `last.pt`. Each run writes `best.pt`, `last.pt`, `history.csv` and `loss_curve.png`. We train on a laptop GPU (Apple M5 Pro, about 3.5–4 h per 120-epoch run). Kaggle is an optional extra for parallel runs. See the [training guide](docs/training.md).
+Re-running the same command resumes from `last.pt`. Each run writes `best.pt`, `last.pt`, `history.csv` and `loss_curve.png`. We train on a laptop GPU (Apple M5 Pro): about 1–1.7 h per 60-epoch comparison run, about 12 h for run E. Kaggle is an optional extra for parallel runs. See the [training guide](docs/training.md).
 
 ## Experiments (comparison section)
 
@@ -75,13 +77,17 @@ Re-running the same command resumes from `last.pt`. Each run writes `best.pt`, `
 | A | `centernet_voc5.yaml` | CenterNet heatmap | yes | main model |
 | B | `centernet_voc5_noaug.yaml` | CenterNet heatmap | no | what does augmentation contribute? |
 | C | `grid_voc5.yaml` | Grid head (own code, YOLO-v1 idea) | yes | what does the head design contribute? |
+| D | `grid_voc5_noaug.yaml` | Grid head | no | does augmentation help both heads? |
+| E | `centernet_voc5_coco.yaml` | CenterNet heatmap | yes | what does more training data (COCO, our 5 classes) add? (final model) |
+
+A–D train on VOC 07+12 for the same 60 epochs. E adds about 30,700 COCO images and trains for 90 epochs; it is validated and tested on VOC like the others.
 
 We report mAP@0.5, per-class AP, precision/recall, the confusion matrix and FPS on the VOC 2007 test set and on our own labelled video frames.
 
 ## Milestones
 
 - [x] 15 Nov: project plan
-- [ ] 25 Nov: checkpoint (data loader, model and training running, early results)
+- [x] 25 Nov: checkpoint (data loader, model and training running, early results)
 - [ ] 6 Dec: code, report (8 pages max), dataset zip and README, 3-minute demo video
 - [ ] 9 Dec: live demo
 

@@ -249,6 +249,9 @@ def augment_sample(img, boxes, labels, rng):
 # ----------------------------------------------------------------------------------------------
 
 class VOC5Dataset(Dataset):
+    # OpenCV applies EXIF rotation by default; VOC images have none (checked), COCO ignores it (below).
+    imread_flags = cv2.IMREAD_COLOR
+
     def __init__(self, root, sets=((2007, "trainval"), (2012, "trainval")), split: str = "train",
                  input_size: int = 384, augment: bool = False, val_fraction: float = 0.1,
                  seed: int = 0, require_test_list: bool = True):
@@ -326,7 +329,7 @@ class VOC5Dataset(Dataset):
     def load_raw(self, idx: int):
         """Original BGR image and its annotations, before resize or augmentation."""
         r = self.records[idx]
-        img = cv2.imread(r["path"], cv2.IMREAD_COLOR)
+        img = cv2.imread(r["path"], self.imread_flags)
         if img is None:
             raise FileNotFoundError(r["path"])
         size = r.get("size")
@@ -372,3 +375,51 @@ class VOC5Dataset(Dataset):
     def __repr__(self):
         return (f"VOC5Dataset(split={self.split}, sets={self.sets}, images={len(self)}, "
                 f"augment={self.augment})")
+
+
+# ----------------------------------------------------------------------------------------------
+# COCO restricted to our 5 classes (extra training data for the bonus run)
+# ----------------------------------------------------------------------------------------------
+
+# COCO category id -> our label id. COCO calls it "motorcycle"; VOC calls it "motorbike".
+COCO_TO_ID = {1: CLASS_TO_ID["person"], 2: CLASS_TO_ID["bicycle"], 3: CLASS_TO_ID["car"],
+              4: CLASS_TO_ID["motorbike"], 6: CLASS_TO_ID["bus"]}
+
+
+class COCO5Dataset(VOC5Dataset):
+    """COCO images with our 5 classes, used only as extra *training* data (val and test stay VOC).
+
+    Reads ``<root>/coco5_<split>.json``, written by scripts/prepare_coco.py after it has downloaded
+    and checked every image: a list of {"file", "width", "height", "boxes" [[x1,y1,x2,y2], ...],
+    "labels" [...]}. Crowd regions are not in it (prepare_coco.py skips images that have one).
+    Same letterbox, augmentation and output format as VOC5Dataset(split="train").
+
+    COCO boxes refer to the stored pixels, so EXIF orientation is ignored when reading (as
+    PIL / torchvision do); prepare_coco.py checks that every image's size matches its annotation.
+    """
+    imread_flags = cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION
+
+    def __init__(self, root="data/coco", split: str = "train2017", input_size: int = 384,
+                 augment: bool = False, max_images: int | None = None):
+        import json
+        self.root, self.coco_split = Path(root), split
+        index = self.root / f"coco5_{split}.json"
+        if not index.exists():
+            raise FileNotFoundError(f"{index} not found; run: python scripts/prepare_coco.py --split {split}")
+        self.split, self.size, self.augment = "train", input_size, augment
+        self.info = Counter()
+        self.records = []
+        for r in json.loads(index.read_text()):
+            boxes = np.array(r["boxes"], np.float32).reshape(-1, 4)
+            labels = np.array(r["labels"], np.int64)
+            if len(labels) == 0:
+                continue
+            self.records.append({"path": str(self.root / split / r["file"]), "id": f"coco_{Path(r['file']).stem}",
+                                 "boxes": boxes, "labels": labels, "difficult": np.zeros(len(labels), bool),
+                                 "size": (int(r["width"]), int(r["height"]))})
+        if max_images is not None:
+            self.records = self.records[:max_images]
+        self.info["images"] = len(self.records)
+
+    def __repr__(self):
+        return f"COCO5Dataset(split={self.coco_split}, images={len(self)}, augment={self.augment})"

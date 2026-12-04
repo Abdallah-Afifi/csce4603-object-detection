@@ -1,0 +1,3 @@
+# Run D: run C (grid head) without data augmentation, so both heads are compared with and without it.
+base: grid_voc5.yaml
+augment: false
