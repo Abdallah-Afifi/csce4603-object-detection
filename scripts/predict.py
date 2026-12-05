@@ -5,6 +5,7 @@ Usage:
     python scripts/predict.py --weights runs/A_centernet/best.pt --source clip.mp4 --save clip_pred.mp4
     python scripts/predict.py --weights runs/A_centernet/best.pt --source clip.mp4 --show     # live window
     python scripts/predict.py --weights runs/A_centernet/best.pt --source 0 --show            # webcam 0
+    python scripts/predict.py --weights runs/E_coco/best.pt --source clip.mp4 --input-size 1280 --thresh 0.44
 
 Every frame is preprocessed exactly like training (src.dataset.preprocess: letterbox + MEAN/STD).
 The model runs, heatmap peaks are decoded into boxes, the boxes are mapped back to the frame, and
@@ -140,10 +141,13 @@ def main(argv=None):
     parser.add_argument("--show", action="store_true", help="display the result in a window")
     parser.add_argument("--max-frames", type=int, default=None, help="stop a video after this many frames")
     parser.add_argument("--device", default=None, help="cuda | mps | cpu (default: best available)")
+    parser.add_argument("--input-size", type=int, default=None,
+                        help="letterbox size (default: the training size, 384). Use 1280 for HD video: small, "
+                             "distant objects stay large enough to detect (slower)")
     args = parser.parse_args(argv)
 
     model, cfg = load_model(args.weights, device=pick_device(args.device))
-    size, names = cfg.get("input_size", 384), cfg["classes"]
+    size, names = args.input_size or cfg.get("input_size", 384), cfg["classes"]
     source = args.source
     if not source.isdigit() and not Path(source).exists():
         sys.exit(f"Source not found: {source}")

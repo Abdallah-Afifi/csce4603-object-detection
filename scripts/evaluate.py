@@ -3,6 +3,7 @@
     python scripts/evaluate.py runs/A_centernet runs/B_noaug runs/C_grid --out docs/results/comparison
     python scripts/evaluate.py runs/checkpoint_voc07/best.pt --max-images 500      # quick look
     python scripts/evaluate.py runs/E_coco --frames data/own_frames --out docs/results/own_frames
+    python scripts/evaluate.py runs/E_coco --frames data/own_frames --input-size 1280 --out docs/results/own_frames
 
 For every run (a run folder means its best.pt):
   1. Validation set: find the score threshold with the best F1. The operating point is chosen on
@@ -123,10 +124,12 @@ def evaluate_run(weights, args, device):
     size = cfg["input_size"]
     common = dict(input_size=size, val_fraction=data.get("val_fraction", 0.1), seed=data.get("seed", 0))
     val = D.VOC5Dataset(root, sets=[tuple(s) for s in data["train_sets"]], split="val", **common)
+    test_size = args.input_size or size   # the threshold is still chosen on val at the training size
     if args.frames:
-        test = D.FramesDataset(args.frames, input_size=size)
+        test = D.FramesDataset(args.frames, input_size=test_size)
     else:
-        test = D.VOC5Dataset(root, sets=[tuple(args.test_set or data["test_set"])], split="test", **common)
+        test = D.VOC5Dataset(root, sets=[tuple(args.test_set or data["test_set"])], split="test",
+                             **{**common, "input_size": test_size})
     if args.max_images:
         val = Subset(val, range(min(args.max_images, len(val))))
         test = Subset(test, range(min(args.max_images, len(test))))
@@ -141,7 +144,7 @@ def evaluate_run(weights, args, device):
     result = {
         "weights": str(weights), "epoch": torch.load(weights, map_location="cpu", weights_only=False).get("epoch"),
         "test_set": str(args.frames) if args.frames else "VOC{} {}".format(*(args.test_set or data["test_set"])),
-        "test_images": len(test), "val_images": len(val),
+        "test_images": len(test), "val_images": len(val), "test_input_size": test_size,
         "mAP": m_all["mAP"], "mAP_voc07_11pt": m_07["mAP"],
         "AP": dict(zip(names, m_all["AP"])),
         "threshold": thresh, "threshold_from": "fixed" if args.thresh is not None else "best F1 on val",
@@ -158,6 +161,8 @@ def evaluate_run(weights, args, device):
     result["confusion_matrix"] = matrix.tolist()
 
     name = Path(weights).parent.name if Path(weights).name in ("best.pt", "last.pt") else Path(weights).stem
+    if test_size != size:
+        name += f"_{test_size}px"
     out = args.out / name
     out.mkdir(parents=True, exist_ok=True)
     (out / "metrics.json").write_text(json.dumps(result, indent=2))
@@ -180,6 +185,9 @@ def main(argv=None):
     p.add_argument("--max-images", type=int, default=None, help="evaluate only the first N images (quick look)")
     p.add_argument("--batch-size", type=int, default=16)
     p.add_argument("--workers", type=int, default=2)
+    p.add_argument("--input-size", type=int, default=None,
+                   help="letterbox size for the TEST images (default: the training size). The model is fully "
+                        "convolutional; e.g. 1280 keeps 1280x720 frames at their native resolution")
     p.add_argument("--device", default=None)
     args = p.parse_args(argv)
     if args.test_set:
@@ -207,7 +215,7 @@ def main(argv=None):
     lines.append("")
     lines.append(f"Test set: {rows[0][1]['test_set']}, {rows[0][1]['test_images']} images. Threshold = best F1 on the validation split "
                  "(not tuned on test). Error rate = (FP + FN) / (TP + FP + FN). FPS = batch 1, model + decode, "
-                 f"on {rows[0][1]['device']}.")
+                 f"on {rows[0][1]['device']}. Test images letterboxed to {rows[0][1]['test_input_size']} px.")
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "summary.md").write_text("\n".join(lines) + "\n")
     print(f"saved {args.out / 'summary.md'}")

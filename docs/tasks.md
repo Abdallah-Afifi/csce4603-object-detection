@@ -38,10 +38,10 @@ What we show: the data loads correctly, the model builds, training runs, and the
   - [x] Review every frame (campus4 by hand by Youssef, then all 150 AI-assisted with a logged tool; see own_frames_README step 4), class rules decided (microbus van → car, blue minibus → bus, pickup → not labelled), `scripts/check_campus_labels.py` → 0 errors
 - [x] predict.py on video / webcam with box overlay + FPS, `--show` window (done in review; Youssef owns it)
 - [x] `scripts/evaluate.py`: VOC 2007 test mAP (all-point + 11-point), per-class AP, P/R/F1 + error rate at the val best-F1 threshold, P–R curve, confusion matrix, FPS (done in review; Youssef owns it)
-- [ ] Run `evaluate.py` on our own labelled video frames once they exist (Youssef)
-- [ ] At least 3 failure cases with explanations (all)
+- [x] Run `evaluate.py` on our own labelled video frames (run on CPU, 5 Dec): E 0.298 mAP at 384 px, **0.744 at native 1280 px** (`--input-size 1280`), P 0.94 / R 0.79; `docs/results/own_frames*/`. Re-run on the GPU for the FPS column
+- [x] At least 3 failure cases with explanations (all): report section 7 (billboards, signs as cars, pickups/microbuses, overlapping people, cut-off cars)
 - [ ] Report, max 8 pages, with each member writing their own section; AI-tool use stated (all)
   - [x] Data section draft (Mariam): `docs/report/data_section.md`; numbers from runs B, E and our frames to fill in
 - [ ] Dataset zip + README (Mariam); 3-minute demo video on new input (Youssef)
   - [x] README `docs/own_frames_README.md`, zip builder `scripts/make_dataset_zip.py` (Mariam); fill in the [fill in] fields after review
-- [ ] Final notebook running end to end with labelled figures (all)
+- [ ] Final notebook running end to end with labelled figures (all): `notebooks/final_demo.ipynb` written and smoke-tested on CPU; run it once on the GPU and save it with outputs

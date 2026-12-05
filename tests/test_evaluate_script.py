@@ -70,3 +70,19 @@ def test_evaluate_script_on_own_frames(tmp_path):
     metrics = json.loads((out / "tiny" / "metrics.json").read_text())
     assert metrics["test_images"] == 2 and metrics["test_set"] == str(frames)
     assert str(frames) in (out / "summary.md").read_text()
+
+
+def test_evaluate_script_input_size_only_changes_the_test_images(tmp_path):
+    root = make_fake_voc(tmp_path / "VOCdevkit")
+    cfg = apply_overrides(load_config("configs/smoke_synthetic.yaml"),
+                          [f"data.voc_root={root}", "data.type=voc", "input_size=128"])
+    cfg["data"]["train_sets"], cfg["data"]["test_set"] = [[2007, "trainval"], [2012, "trainval"]], [2007, "test"]
+    run = tmp_path / "runs" / "tiny"
+    run.mkdir(parents=True)
+    torch.save({"model": build_model(cfg).state_dict(), "config": cfg, "epoch": 3}, run / "best.pt")
+    out = tmp_path / "eval"
+    main([str(run), "--frames", str(_make_frames(tmp_path / "frames")), "--input-size", "256", "--out", str(out),
+          "--workers", "0", "--device", "cpu"])
+    metrics = json.loads((out / "tiny_256px" / "metrics.json").read_text())
+    assert metrics["test_input_size"] == 256
+    assert "letterboxed to 256 px" in (out / "summary.md").read_text()
