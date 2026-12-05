@@ -41,7 +41,7 @@ python scripts/evaluate.py runs/A_centernet --frames data/own_frames --out docs/
 1. **Filming.** Phone held steady, landscape. The two plaza videos were filmed standing still; the two road videos from the passenger seat of a moving car, through the windscreen.
 2. **Frame selection.** Frames are spread evenly over each video, so they are about a second apart rather than near-copies. Around each position the sharpest of a few neighbouring frames (variance of the Laplacian) was kept, to avoid motion blur. The road videos got more frames because they change faster and contain the vehicle classes.
 3. **First-pass labels.** A pretrained detector (YOLO11x, trained on COCO, run once with the ultralytics library; it is a labelling aid, not part of our code or pipeline) drew boxes for our 5 classes on every frame. Objects under 20 px tall were marked difficult. Four golf carts it called "motorbike" were removed.
-4. **Review by hand.** Every frame was checked in _[fill in: CVAT / labelImg]_ by _[fill in: names]_ following the rules in section 4: wrong boxes deleted (pictures of people on billboards, a storefront, a truck), missed objects added, boxes tightened, difficult flags corrected.
+4. **Review.** Every frame was checked against the rules in section 4. The campus4 frames were first reviewed by hand by Youssef Badawy (editing the XML files). Then all 150 frames were reviewed with an AI assistant (Claude), which inspected each frame and zoomed crops of it and edited the labels through a small script that logs every change with a reason. In total 46 boxes were deleted (people on billboards, a storefront and a truck labelled bus, a golf cart, a pickup, duplicates), 240 missed objects added (most of them small and marked difficult), boxes covering two objects split or fixed, and difficult flags corrected. Uncertain cases were left as difficult so they do not affect the score, and listed for a person to check. _[fill in: who spot-checked the AI-reviewed labels]_
 5. **Checking** (`scripts/check_campus_labels.py`). Every frame has an XML and every XML a frame. Class names are exactly ours, each XML's size matches its image, and every box lies inside the image. The preview figure (`docs/figures/own_frames_preview.png`) was inspected by eye.
 6. **Packaging** (`scripts/make_dataset_zip.py`). This refuses to build while the check reports errors.
 
@@ -60,7 +60,7 @@ These follow the PASCAL VOC guidelines, so our scores are comparable with the VO
 
 ## 5. AI use
 
-The first-pass boxes came from a pretrained detector (step 3), and the scripts were written with help from an AI assistant (Claude). Every label was reviewed and corrected by a person (step 4).
+The first-pass boxes came from a pretrained detector (step 3). The scripts were written with help from an AI assistant (Claude), and the same assistant did the frame-by-frame label review described in step 4, after a teammate's hand review of the campus4 frames. Its changes are logged, and the uncertain ones were checked by a person _[fill in once done]_.
 
 ## 6. Privacy
 
