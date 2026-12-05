@@ -14,10 +14,10 @@
     "motorbike": 0.02904696344121548,
     "bus": 0.013789505068574836
   },
-  "threshold": 0.4396474063396454,
+  "threshold": 0.4396485984325409,
   "threshold_from": "best F1 on val",
   "val_at_threshold": {
-    "score_thresh": 0.4396474063396454,
+    "score_thresh": 0.4396485984325409,
     "precision": 0.8228739002932551,
     "recall": 0.708943911066195,
     "f1": 0.761672095548317
@@ -73,8 +73,8 @@
       "n_gt": 6
     }
   },
-  "fps": 27.944338329856983,
-  "device": "cpu",
+  "fps": 89.72253083215703,
+  "device": "mps",
   "bonus_met": false,
   "confusion_matrix": [
     [

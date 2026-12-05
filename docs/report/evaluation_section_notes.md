@@ -29,7 +29,7 @@ Section 4 of the report, about 0.75 page, written in your own words. The full dr
 | Campus frames at 384 px: E 0.298, A 0.108 mAP | `docs/results/own_frames/` |
 | Campus frames at 1280 px: E 0.744 mAP, P 0.935, R 0.789 | `docs/results/own_frames_1280/` |
 
-The campus FPS numbers in those two folders were measured on the **CPU** (the GPU was busy). Re-run on the GPU for the real FPS:
+The campus numbers were re-run on the laptop GPU (Apple M5 Pro, MPS) on 5 Dec. FPS at batch 1, model plus decoding: **E 90 and A 99 at 384 px; E 25 at 1280 px**, so the 1280 px setting still runs in real time for the demo. To reproduce:
 
 ```bash
 python scripts/evaluate.py runs/E_coco runs/A_centernet --frames data/own_frames --out docs/results/own_frames

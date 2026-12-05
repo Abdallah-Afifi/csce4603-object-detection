@@ -6,7 +6,8 @@
 Refuses to build while scripts/check_campus_labels.py reports errors, so the submitted labels are
 the ones the evaluation used. The zip unpacks to own_dataset/ with videos/, own_frames/
 (JPEGImages + Annotations), the README (docs/own_frames_README.md), label_counts.md and, if present,
-frames_manifest.csv.
+frames_manifest.csv and the executed final notebook with its campus-frame figures
+(final_demo_with_campus_figures.ipynb; the public copy in notebooks/ leaves those figures out).
 """
 from __future__ import annotations
 
@@ -28,6 +29,8 @@ def main(argv=None):
     ap.add_argument("--out", type=Path, default=ROOT / "dist/own_dataset.zip")
     ap.add_argument("--videos", type=Path, default=ROOT / "videos")
     ap.add_argument("--no-videos", action="store_true")
+    ap.add_argument("--notebook", type=Path, default=ROOT / "data/own_frames_review/final_demo_executed_full.ipynb",
+                    help="executed notebook with campus figures (private); skipped if missing")
     args = ap.parse_args(argv)
 
     errors, _, frames, counts = check(args.root)
@@ -50,6 +53,8 @@ def main(argv=None):
             z.write(manifest, top / "frames_manifest.csv")
         z.writestr(str(top / "label_counts.md"), counts_table(frames, counts))
         z.write(args.readme, top / "README.md")
+        if args.notebook.exists():
+            z.write(args.notebook, top / "final_demo_with_campus_figures.ipynb")
         for v in videos:
             z.write(v, top / "videos" / v.name, compress_type=zipfile.ZIP_STORED)
     ids = list(frames)

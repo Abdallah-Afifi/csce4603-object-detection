@@ -5,19 +5,19 @@
   "test_images": 150,
   "val_images": 1655,
   "test_input_size": 1280,
-  "mAP": 0.7438927569047088,
+  "mAP": 0.7438928068532938,
   "mAP_voc07_11pt": 0.7150804255397988,
   "AP": {
-    "person": 0.8812509487790328,
+    "person": 0.8812511485733732,
     "car": 0.9281071981532376,
     "bicycle": NaN,
     "motorbike": 0.8587301587301587,
     "bus": 0.3074827219564062
   },
-  "threshold": 0.4396474063396454,
+  "threshold": 0.4396485984325409,
   "threshold_from": "best F1 on val",
   "val_at_threshold": {
-    "score_thresh": 0.4396474063396454,
+    "score_thresh": 0.4396485984325409,
     "precision": 0.8228739002932551,
     "recall": 0.708943911066195,
     "f1": 0.761672095548317
@@ -73,8 +73,8 @@
       "n_gt": 6
     }
   },
-  "fps": 2.0137561157569266,
-  "device": "cpu",
+  "fps": 24.79718229588614,
+  "device": "mps",
   "bonus_met": false,
   "confusion_matrix": [
     [

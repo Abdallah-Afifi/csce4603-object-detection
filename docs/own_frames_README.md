@@ -24,6 +24,8 @@ own_dataset/
   README.md                       this file
   label_counts.md                 frames and objects per class
   frames_manifest.csv             frame id -> source video, frame number, time (s), sharpness
+  final_demo_with_campus_figures.ipynb   the project's final notebook, run, with the campus-frame figures
+                                  (the public copy on GitHub leaves those two figures out)
   videos/                         the source videos
   own_frames/
     JPEGImages/campus3_000816.jpg   frame 816 of the third video, 1280x720
