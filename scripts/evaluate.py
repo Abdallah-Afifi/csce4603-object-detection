@@ -198,7 +198,7 @@ def main(argv=None):
     names = list(rows[0][1]["AP"])
     lines = ["| Run | epoch | mAP@0.5 | mAP (VOC07 11-pt) | " + " | ".join(f"AP {c}" for c in names)
              + " | threshold | precision | recall | F1 | error rate | FPS |",
-             "|---" * (11 + len(names)) + "|"]
+             "|---" * (10 + len(names)) + "|"]
     for name, r in rows:
         lines.append(f"| {name} | {r['epoch']} | {r['mAP']:.3f} | {r['mAP_voc07_11pt']:.3f} | "
                      + " | ".join(f"{r['AP'][c]:.3f}" for c in names)
