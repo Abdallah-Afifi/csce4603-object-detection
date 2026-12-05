@@ -31,8 +31,8 @@ What we show: the data loads correctly, the model builds, training runs, and the
 
 ## After the checkpoint (26 Nov – 6 Dec)
 
-- [ ] Runs A, B, C, D trained (60 epochs each, `scripts/run_comparison.sh`); `scripts/plot_runs.py` figure + `scripts/evaluate.py` table (Abdallah)
-- [ ] Bonus: run E, A + COCO 5-class subset (`scripts/prepare_coco.py`, `configs/centernet_voc5_coco.yaml`) (Abdallah)
+- [x] Runs A, B, C, D trained (60 epochs each, `scripts/run_comparison.sh`); `scripts/plot_runs.py` figure + `scripts/evaluate.py` table (Abdallah): `docs/results/final/summary.md`, `docs/figures/runs.png`
+- [x] Bonus: run E, A + COCO 5-class subset (`scripts/prepare_coco.py`, `configs/centernet_voc5_coco.yaml`) (Abdallah): VOC 2007 test mAP 0.818, P 0.81 / R 0.71; weights in release `weights-E`
 - [ ] Film 3–5 campus videos; label ~150 frames, never used for training (Mariam)
   - [x] 4 videos filmed; 150 frames extracted and pre-labelled by a pretrained detector (labelling aid only, outside the code base)
   - [ ] Review every frame by hand (split per video), class rules decided (microbus van → car, blue minibus → bus, pickup → not labelled), `scripts/check_campus_labels.py` → 0 errors
