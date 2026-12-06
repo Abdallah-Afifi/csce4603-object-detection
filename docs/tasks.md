@@ -42,6 +42,6 @@ What we show: the data loads correctly, the model builds, training runs, and the
 - [x] At least 3 failure cases with explanations (all): report section 7 (billboards, signs as cars, pickups/microbuses, overlapping people, cut-off cars)
 - [ ] Report, max 8 pages, with each member writing their own section; AI-tool use stated (all)
   - [x] Data section draft (Mariam): `docs/report/data_section.md`; numbers from runs B, E and our frames to fill in
-- [ ] Dataset zip + README (Mariam); 3-minute demo video on new input (Youssef)
+- [x] Dataset zip + README (Mariam); 3-minute demo video on new input (Abdallah)
   - [x] README `docs/own_frames_README.md`, zip builder `scripts/make_dataset_zip.py` (Mariam); fill in the [fill in] fields after review
 - [x] Final notebook running end to end with labelled figures (all): `notebooks/final_demo.ipynb`, run on the GPU 5 Dec (FAST mode, 0 errors). The public copy omits the two campus-frame figures; the full output goes in the private dataset submission
