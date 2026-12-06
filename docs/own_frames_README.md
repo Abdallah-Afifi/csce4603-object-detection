@@ -2,18 +2,16 @@
 
 Frames from our own phone videos, labelled by hand with the 5 classes. They test the model on new input: a different camera, place, light and street scene from PASCAL VOC. **They are never used for training or for choosing the score threshold.** This file is also the README of the dataset zip.
 
-Fields marked _[fill in]_ are filled in by the team.
-
 ## 1. Contents
 
 | Video | Length | Where | Frames | Main content |
 |---|---:|---|---:|---|
 | IMG_4413.mov (→ `campus1_*`) | 24 s | AUC plaza by the AUC sign, daylight, steady | 12 | people, mostly far away |
 | IMG_4415_2.mov (→ `campus2_*`) | 36 s | AUC courtyard, daylight, steady | 28 | people at several distances, golf carts (not labelled) |
-| IMG_4422_2.mov (→ `campus3_*`) | 46 s | road near campus under the monorail, from a moving car, daylight | 55 | cars, motorbikes, minibuses, people |
-| IMG_4423.mov (→ `campus4_*`) | 40 s | same road at sunset, from a moving car, strong glare | 55 | cars, motorbikes, minibuses, pickups |
+| IMG_4422_2.mov (→ `campus3_*`) | 46 s | road near campus under the monorail, from a moving car, late afternoon | 55 | cars, motorbikes, minibuses, people |
+| IMG_4423.mov (→ `campus4_*`) | 40 s | same road two minutes later, from a moving car, low sun with strong glare | 55 | cars, motorbikes, minibuses, pickups |
 
-Filmed _[fill in: dates]_ with _[fill in: phone model]_ (1080p, 30 fps; the first video in 4K at 60 fps). **150 frames** in total. `label_counts.md` has the frames and objects per class.
+Filmed with an iPhone 15 Pro (1080p, 30 fps; the first video in 4K at 60 fps): the two campus videos on 3 Dec 2026 around noon (11:59 and 12:08), the two road videos on 4 Dec 2026 at 16:31 and 16:33. The frames were taken from the original files and resized to 1280×720. The videos in `videos/` are compressed copies (1024×576, 30 fps) of the same clips. **150 frames** in total. `label_counts.md` has the frames and objects per class.
 
 Known gap: the videos contain almost no bicycles, so bicycle results on this set are not meaningful.
 
